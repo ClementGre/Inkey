@@ -53,7 +53,9 @@ interface KeyHandler {
     fun onPress()
 }
 
-private const val REPEAT_MS = 55L
+private const val REPEAT_MS = 60L
+private const val FAST_REPEAT_MS = 18L
+private const val FAST_AFTER_MS = 1_500L
 
 @Composable
 fun KeyView(
@@ -102,9 +104,13 @@ fun KeyView(
                             val center = k.center?.action
                             if (k.repeatable && center != null) {
                                 consumedByHold = true
+                                // Two speeds: steady at first, then much faster after a second and a half.
+                                var held = 0L
                                 while (true) {
                                     h.onAction(center)
-                                    delay(REPEAT_MS)
+                                    val step = if (held < FAST_AFTER_MS) REPEAT_MS else FAST_REPEAT_MS
+                                    delay(step)
+                                    held += step
                                 }
                             } else if (k.longPress != null) {
                                 consumedByHold = true

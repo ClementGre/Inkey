@@ -144,3 +144,24 @@ class KeyFallbackTest {
         assertEquals(null, BACKSPACE_KEY.resolve(Dir.TOP))
     }
 }
+
+class ShortcutsTest {
+    private val map = mapOf("@@" to "me@example.com", "brb" to "be right back", "@" to "at")
+
+    @Test fun expandsWholeWord() {
+        assertEquals(Shortcuts.Match(2, "me@example.com"), Shortcuts.match("écris à @@", map))
+        assertEquals(Shortcuts.Match(3, "be right back"), Shortcuts.match("brb", map))
+    }
+
+    @Test fun ignoresInsideAWord() = assertEquals(null, Shortcuts.match("abrb", map))
+
+    @Test fun longestTriggerWins() = assertEquals(2, Shortcuts.match("x @@", map)?.triggerLength)
+}
+
+class AppSiteTest {
+    @Test fun guesses() {
+        assertEquals("netflix", AppSite.guess("com.netflix.mediaclient"))
+        assertEquals("leboncoin", AppSite.guess("fr.leboncoin"))
+        assertEquals(null, AppSite.guess("org.mozilla.firefox"))
+    }
+}

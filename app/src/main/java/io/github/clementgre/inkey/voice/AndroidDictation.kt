@@ -1,4 +1,4 @@
-package io.github.clementgre.inkey.ime
+package io.github.clementgre.inkey.voice
 
 import android.content.Context
 import android.content.Intent
@@ -8,37 +8,36 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 
 /**
- * Interim dictation through Android's own speech recogniser, preferring the on-device one.
- * Milestone 5 replaces this with Parakeet running in our app; the keyboard side stays the same.
+ * Android's own speech recogniser, preferring the on-device one. On a Samsung phone this is the
+ * same engine the Samsung or Google keyboard uses, so quality and speed are about the same.
  */
-class Dictation(
-    private val context: Context,
-    private val onUpdate: (DictationStatus) -> Unit,
-    private val onFinal: (String) -> Unit,
-) {
+class AndroidDictation(private val context: Context) : DictationEngine {
     private var recognizer: SpeechRecognizer? = null
+    private var listener: DictationListener? = null
     private var triedFallback = false
     private var level = 0f
 
-    val isActive get() = recognizer != null
+    override val isActive get() = recognizer != null
 
-    fun start(language: String) {
-        stop()
+    override fun start(language: String, listener: DictationListener) {
+        stopRecognizer()
+        this.listener = listener
         triedFallback = false
         begin(language, onDevice = SpeechRecognizer.isOnDeviceRecognitionAvailable(context))
     }
 
     private fun begin(language: String, onDevice: Boolean) {
-        val r = if (onDevice) {
-            SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
-        } else if (SpeechRecognizer.isRecognitionAvailable(context)) {
-            SpeechRecognizer.createSpeechRecognizer(context)
-        } else {
-            onUpdate(DictationStatus.Error("No speech recognition on this phone"))
-            return
+        val l = listener ?: return
+        val r = when {
+            onDevice -> SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+            SpeechRecognizer.isRecognitionAvailable(context) -> SpeechRecognizer.createSpeechRecognizer(context)
+            else -> {
+                l.onError("No speech recognition on this phone")
+                return
+            }
         }
         recognizer = r
-        r.setRecognitionListener(Listener(language, onDevice))
+        r.setRecognitionListener(Listener(language, onDevice, l))
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
@@ -46,21 +45,26 @@ class Dictation(
             putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
             putExtra(RecognizerIntent.EXTRA_ENABLE_FORMATTING, RecognizerIntent.FORMATTING_OPTIMIZE_QUALITY)
         }
-        onUpdate(DictationStatus.Listening("", 0f))
+        l.onListening(0f)
         r.startListening(intent)
     }
 
-    /** Stops listening; whatever was heard so far still arrives as a final result. */
-    fun finish() {
+    override fun finish() {
         recognizer?.stopListening()
     }
 
-    fun stop() {
+    override fun cancel() {
+        stopRecognizer()
+    }
+
+    override fun release() = stopRecognizer()
+
+    private fun stopRecognizer() {
         recognizer?.destroy()
         recognizer = null
     }
 
-    private inner class Listener(val language: String, val onDevice: Boolean) : RecognitionListener {
+    private inner class Listener(val language: String, val onDevice: Boolean, val l: DictationListener) : RecognitionListener {
         private var partial = ""
 
         override fun onReadyForSpeech(params: Bundle?) = Unit
@@ -70,40 +74,36 @@ class Dictation(
         override fun onEvent(eventType: Int, params: Bundle?) = Unit
 
         override fun onRmsChanged(rmsdB: Float) {
-            // Roughly -2..10 dB; smooth it so the indicator doesn't flicker.
             level = 0.7f * level + 0.3f * ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
-            onUpdate(DictationStatus.Listening(partial, level))
+            l.onListening(level)
         }
 
         override fun onPartialResults(partialResults: Bundle?) {
             partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: partial
-            onUpdate(DictationStatus.Listening(partial, level))
+            l.onPartial(partial)
         }
 
         override fun onResults(results: Bundle?) {
-            val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
-            stop()
-            onUpdate(DictationStatus.Idle)
-            if (text.isNotBlank()) onFinal(text)
+            val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: partial
+            stopRecognizer()
+            l.onFinal(text)
         }
 
         override fun onError(error: Int) {
-            stop()
+            stopRecognizer()
             val languageMissing = error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ||
                 error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE
             if (onDevice && !triedFallback && (languageMissing || error == SpeechRecognizer.ERROR_CLIENT)) {
-                // The on-device recogniser lacks this language: try the regular one once.
                 triedFallback = true
                 begin(language, onDevice = false)
                 return
             }
-            onUpdate(
-                when (error) {
-                    SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> DictationStatus.Idle
-                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> DictationStatus.Error("Allow the microphone in Inkey settings")
-                    else -> DictationStatus.Error("Dictation error ($error)")
-                },
-            )
+            when (error) {
+                // Nothing heard: keep whatever partial text there was.
+                SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> l.onFinal(partial)
+                SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> l.onError("Allow the microphone in Inkey settings")
+                else -> l.onError("Dictation error ($error)")
+            }
         }
     }
 }

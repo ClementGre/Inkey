@@ -127,7 +127,7 @@ private val MAIN = Page(
             letter("l", tl = m("’"), t = t("w"), tr = m("\""), l = m("'"), r = m("”"), bl = m("…"), b = m("_"), br = m(" »", "»")),
             ENTER_KEY,
         ),
-        listOf(MIC_KEY, spaceKey(2f), TOOLS_KEY),
+        listOf(spaceKey(2f), MIC_KEY, TOOLS_KEY),
     ),
 )
 
@@ -151,7 +151,7 @@ private val NUMERIC = Page(
             letter("3", tl = t("’"), tr = t("\""), l = t("'"), r = t("”"), bl = t("…"), b = t("_"), br = t(" »", "»")),
             ENTER_KEY,
         ),
-        listOf(MIC_KEY, letter("0"), spaceKey(1f), TOOLS_KEY),
+        listOf(letter("0"), spaceKey(1f), MIC_KEY, TOOLS_KEY),
     ),
 )
 

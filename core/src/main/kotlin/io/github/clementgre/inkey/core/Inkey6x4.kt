@@ -22,7 +22,7 @@ import io.github.clementgre.inkey.core.Dir.TOP_RIGHT
  * - The apostrophe and hyphen, very common in French (l'été, peut-être), are on the e key.
  * - Symbols fill the remaining diagonals, dimmed so letters stand out.
  * - A sixth, narrower column holds backspace, shift and enter; the bottom row has
- *   comma, mic, space, period and the 123 key. Comma and period carry the rest of the
+ *   comma, space, period, mic (on the right, for the thumb) and the 123 key. Comma and period carry the rest of the
  *   punctuation (? ! ; : … " ( ) « » /).
  */
 
@@ -70,9 +70,9 @@ private fun pageKey6(label: String) = Key(
     gestures = mapOf(
         CENTER to Gesture(KeyAction.ToggleNumeric, KeyLabel(label)),
         TOP_LEFT to Gesture(KeyAction.SelectAll, null),
-        TOP to Gesture(KeyAction.Copy, null),
+        TOP to Gesture(KeyAction.Copy, KeyLabel(icon = KeyIcon.COPY)),
         TOP_RIGHT to Gesture(KeyAction.Cut, null),
-        BOTTOM to Gesture(KeyAction.Paste, null),
+        BOTTOM to Gesture(KeyAction.Paste, KeyLabel(icon = KeyIcon.PASTE)),
         RIGHT to Gesture(KeyAction.Undo, null),
         BOTTOM_RIGHT to Gesture(KeyAction.Redo, null),
     ),
@@ -131,7 +131,7 @@ private val MAIN6 = Page(
             letter("m", tl = m("µ"), tr = m("‰")),
             ENTER6,
         ),
-        listOf(COMMA, MIC_KEY, SPACE6, PERIOD, pageKey6("123")),
+        listOf(COMMA, SPACE6, PERIOD, MIC_KEY, pageKey6("123")),
     ),
 )
 
@@ -167,7 +167,7 @@ private val NUMERIC6 = Page(
             letter("@", l = t("#"), r = t("&"), t = t("`"), b = t("§")),
             ENTER6,
         ),
-        listOf(COMMA, MIC_KEY, SPACE6, PERIOD, pageKey6("abc")),
+        listOf(COMMA, SPACE6, PERIOD, MIC_KEY, pageKey6("abc")),
     ),
 )
 

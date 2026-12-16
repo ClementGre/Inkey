@@ -10,6 +10,8 @@ import android.content.pm.PackageManager
 import android.graphics.drawable.Icon
 import android.inputmethodservice.InputMethodService
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.text.InputType
 import android.util.Size
@@ -28,6 +30,12 @@ import androidx.autofill.inline.common.ViewStyle
 import androidx.autofill.inline.v1.InlineSuggestionUi
 import androidx.compose.ui.platform.ComposeView
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -44,11 +52,21 @@ import io.github.clementgre.inkey.core.ClipSnippets
 import io.github.clementgre.inkey.core.Gesture
 import io.github.clementgre.inkey.core.KeyAction
 import io.github.clementgre.inkey.core.ShiftState
+import io.github.clementgre.inkey.core.AppSite
+import io.github.clementgre.inkey.core.Shortcuts
 import io.github.clementgre.inkey.core.TextOps
 import io.github.clementgre.inkey.core.layoutById
+import io.github.clementgre.inkey.relay.RelayAlias
+import io.github.clementgre.inkey.relay.RelayApi
+import io.github.clementgre.inkey.relay.RelayStore
 import io.github.clementgre.inkey.settings.KeyboardPrefs
 import io.github.clementgre.inkey.settings.Prefs
 import io.github.clementgre.inkey.settings.SettingsActivity
+import io.github.clementgre.inkey.settings.VoiceEngine
+import io.github.clementgre.inkey.voice.AndroidDictation
+import io.github.clementgre.inkey.voice.DictationEngine
+import io.github.clementgre.inkey.voice.DictationListener
+import io.github.clementgre.inkey.voice.ParakeetEngine
 import io.github.clementgre.inkey.ui.InkeyKeyboard
 import kotlin.math.abs
 
@@ -68,7 +86,18 @@ class InkeyImeService :
     val state = KeyboardState()
 
     private lateinit var clipboard: ClipboardManager
-    private lateinit var dictation: Dictation
+    private lateinit var history: ClipboardHistory
+    private lateinit var relayStore: RelayStore
+    private val main = Handler(Looper.getMainLooper())
+
+    private val androidDictation by lazy { AndroidDictation(this) }
+    private val parakeet by lazy { ParakeetEngine(this) }
+    private var dictation: DictationEngine? = null
+
+    /** A key pressed while dictating: it runs once the dictated text is in. */
+    private var afterDictation: KeyAction? = null
+    private var dictationPrefix = ""
+    private var dictationCapitalize = false
     private var lastSpaceAt = 0L
     private var dismissedClipAt = 0L
 
@@ -89,13 +118,16 @@ class InkeyImeService :
         Prefs.of(this).registerOnSharedPreferenceChangeListener(prefsListener)
         clipboard = getSystemService(ClipboardManager::class.java)
         clipboard.addPrimaryClipChangedListener(clipListener)
-        dictation = Dictation(this, onUpdate = { state.dictation = it }, onFinal = ::commitDictation)
+        history = ClipboardHistory(this)
+        state.clipHistory = history.items
+        relayStore = RelayStore(this)
     }
 
     override fun onDestroy() {
         clipboard.removePrimaryClipChangedListener(clipListener)
         Prefs.of(this).unregisterOnSharedPreferenceChangeListener(prefsListener)
-        dictation.stop()
+        dictation?.release()
+        if (state.prefs.voiceEngine == VoiceEngine.PARAKEET) parakeet.release()
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         viewModelStore.clear()
         super.onDestroy()
@@ -112,7 +144,22 @@ class InkeyImeService :
             setViewTreeViewModelStoreOwner(this@InkeyImeService)
             setViewTreeSavedStateRegistryOwner(this@InkeyImeService)
             setContent { InkeyKeyboard(state, this@InkeyImeService) }
+            // Samsung draws its keyboard buttons (hide, switch) over the bottom of the keyboard
+            // window. Measure them so the keys stay above.
+            ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
+                updateNavInset(insets)
+                insets
+            }
         }
+    }
+
+    private fun updateNavInset(insets: WindowInsetsCompat?) {
+        val i = insets ?: window.window?.decorView?.rootWindowInsets?.let { WindowInsetsCompat.toWindowInsetsCompat(it) } ?: return
+        val bottom = maxOf(
+            i.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom,
+            i.getInsets(WindowInsetsCompat.Type.tappableElement()).bottom,
+        )
+        state.navInsetPx = bottom
     }
 
     // Never take over the whole screen in landscape: the app's own field stays visible.
@@ -129,15 +176,19 @@ class InkeyImeService :
         state.isPasswordField = isPassword(info)
         state.enterAction = enterActionOf(info)
         if (state.shift == ShiftState.LOCKED) state.shift = ShiftState.OFF
+        state.relay = null
         updateAutoShift()
         refreshClip(fromListener = false)
+        window.window?.decorView?.post { updateNavInset(null) }
+        if (state.prefs.voiceEngine == VoiceEngine.PARAKEET) parakeet.warmUp()
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
-        if (dictation.isActive) dictation.stop()
+        if (dictation != null) cancelDictation()
         state.dictation = DictationStatus.Idle
         state.inline = emptyList()
+        state.relay = null
     }
 
     override fun onUpdateSelection(
@@ -157,6 +208,13 @@ class InkeyImeService :
     fun onGesture(gesture: Gesture) = perform(gesture.action)
 
     fun perform(action: KeyAction) {
+        // Any key while dictating ends the dictation first, then does what the key does.
+        if (action != KeyAction.Mic && action != KeyAction.SwitchDictationLanguage && dictation != null) {
+            afterDictation = action
+            dictation?.finish()
+            return
+        }
+        if (state.relay != null && relayKey(action)) return
         val ic = currentInputConnection
         when (action) {
             is KeyAction.Text -> {
@@ -206,6 +264,18 @@ class InkeyImeService :
     private fun typeSpace() {
         val ic = currentInputConnection ?: return
         val now = SystemClock.uptimeMillis()
+        val shortcuts = state.prefs.shortcutMap
+        if (shortcuts.isNotEmpty()) {
+            val word = ic.getTextBeforeCursor(64, 0) ?: ""
+            Shortcuts.match(word, shortcuts)?.let { m ->
+                ic.beginBatchEdit()
+                ic.deleteSurroundingText(m.triggerLength, 0)
+                ic.commitText(m.expansion + " ", 1)
+                ic.endBatchEdit()
+                lastSpaceAt = 0
+                return
+            }
+        }
         val before = ic.getTextBeforeCursor(2, 0) ?: ""
         if (state.prefs.doubleSpacePeriod && now - lastSpaceAt < 450 && TextOps.shouldDoubleSpacePeriod(before)) {
             ic.beginBatchEdit()
@@ -285,6 +355,10 @@ class InkeyImeService :
         val extras = desc.extras
         val sensitive = extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true ||
             extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true
+        if (fromListener && !sensitive) {
+            history.add(text)
+            state.clipHistory = history.items
+        }
         state.clip = ClipChip(
             text = text,
             sensitive = sensitive,
@@ -380,23 +454,201 @@ class InkeyImeService :
 
     fun hideKeyboard() = requestHideSelf(0)
 
-    // ---------------------------------------------------------------- dictation
+    // ---------------------------------------------------------------- clipboard history
 
-    fun toggleDictation() {
-        when {
-            dictation.isActive -> dictation.finish()
-            ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED ->
-                openSettings(requestMic = true)
-            else -> dictation.start(state.prefs.dictationLanguage)
+    fun pasteFromHistory(item: ClipItem) {
+        commitText(item.text)
+        state.panel = Panel.KEYS
+    }
+
+    fun togglePin(item: ClipItem) {
+        history.togglePin(item)
+        state.clipHistory = history.items
+    }
+
+    fun removeFromHistory(item: ClipItem) {
+        history.remove(item)
+        state.clipHistory = history.items
+    }
+
+    fun clearHistory() {
+        history.clearUnpinned()
+        state.clipHistory = history.items
+    }
+
+    // ---------------------------------------------------------------- Firefox Relay
+
+    fun toggleRelay() {
+        if (state.relay != null) {
+            state.relay = null
+            return
+        }
+        state.panel = Panel.KEYS
+        val site = AppSite.guess(currentInputEditorInfo?.packageName)
+        if (!relayStore.hasKey) {
+            state.relay = RelayBar(site = site, message = "Add your Relay API key in Inkey settings")
+            return
+        }
+        state.relay = RelayBar(site = site, aliases = relayStore.cached, busy = true)
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { RelayApi.list(relayStore.apiKey ?: error("The saved key can't be read; enter it again")) }
+            }
+            val bar = state.relay ?: return@launch
+            result.onSuccess {
+                relayStore.cached = it
+                state.relay = bar.copy(aliases = it, busy = false)
+            }.onFailure {
+                state.relay = bar.copy(busy = false, message = it.message ?: "Relay is unreachable")
+            }
         }
     }
 
+    /** Typing goes to the Relay search while its bar is open. Returns true when the key was used. */
+    private fun relayKey(action: KeyAction): Boolean {
+        val bar = state.relay ?: return false
+        when (action) {
+            is KeyAction.Text -> state.relay = bar.copy(query = bar.query + action.text, message = null)
+            KeyAction.Space -> state.relay = bar.copy(query = "${bar.query} ")
+            KeyAction.Backspace -> state.relay = bar.copy(query = bar.query.dropLast(1))
+            KeyAction.DeleteWordBefore -> state.relay = bar.copy(query = "")
+            KeyAction.Enter -> relayResults(bar).firstOrNull()?.let { pickAlias(it) } ?: createAlias()
+            else -> return false
+        }
+        if (action is KeyAction.Text) state.shift = state.shift.afterTyping()
+        return true
+    }
+
+    /** Aliases to show: matching the search, or this app's site first, then the rest by newest. */
+    fun relayResults(bar: RelayBar): List<RelayAlias> {
+        val q = bar.query.trim().lowercase()
+        val all = bar.aliases.filter { it.enabled }.sortedByDescending { it.id }
+        return if (q.isNotEmpty()) {
+            all.filter { it.address.lowercase().contains(q) || it.matches(q) }
+        } else {
+            val site = bar.site
+            if (site == null) all else all.filter { it.matches(site) } + all.filterNot { it.matches(site) }
+        }
+    }
+
+    fun pickAlias(alias: RelayAlias) {
+        state.relay = null
+        commitText(alias.address)
+    }
+
+    /** Creates a new alias labelled with the search text, or the app's site. */
+    fun createAlias() {
+        val bar = state.relay ?: return
+        val label = bar.query.trim().ifEmpty { bar.site ?: "" }
+        if (label.isEmpty()) {
+            state.relay = bar.copy(message = "Type the site name first")
+            return
+        }
+        state.relay = bar.copy(busy = true, message = null)
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { RelayApi.create(relayStore.apiKey ?: error("No Relay key"), label) }
+            }
+            result.onSuccess { alias ->
+                relayStore.cached = listOf(alias) + relayStore.cached
+                pickAlias(alias)
+                state.notice = "New alias for $label"
+            }.onFailure {
+                state.relay = state.relay?.copy(busy = false, message = it.message ?: "Relay is unreachable")
+            }
+        }
+    }
+
+    fun closeRelay() {
+        state.relay = null
+    }
+
+    // ---------------------------------------------------------------- dictation
+
+    private val dictationListener = object : DictationListener {
+        override fun onListening(level: Float) = main.post { if (dictation != null) state.dictation = DictationStatus.Listening(level) }.let {}
+        override fun onPartial(text: String) = main.post { showPartial(text) }.let {}
+        override fun onTranscribing() = main.post { state.dictation = DictationStatus.Transcribing }.let {}
+        override fun onFinal(text: String) = main.post { commitDictation(text) }.let {}
+        override fun onError(message: String) = main.post {
+            currentInputConnection?.finishComposingText()
+            dictation = null
+            state.dictation = DictationStatus.Error(message)
+            runAfterDictation()
+        }.let {}
+    }
+
+    fun toggleDictation() {
+        val active = dictation
+        when {
+            active != null -> active.finish() // Listening: stop. Transcribing: nothing to do.
+            ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED ->
+                openSettings(requestMic = true)
+            else -> startDictation()
+        }
+    }
+
+    private fun startDictation() {
+        val ic = currentInputConnection ?: return
+        state.relay = null
+        val before = ic.getTextBeforeCursor(2, 0)?.toString().orEmpty()
+        dictationPrefix = if (before.isNotEmpty() && !before.last().isWhitespace()) " " else ""
+        dictationCapitalize = state.shift != ShiftState.OFF
+        afterDictation = null
+        val engine = if (state.prefs.voiceEngine == VoiceEngine.PARAKEET) parakeet else androidDictation
+        dictation = engine
+        engine.start(state.prefs.dictationLanguage, dictationListener)
+    }
+
+    private fun shape(text: String): String {
+        val t = text.trim()
+        if (t.isEmpty()) return ""
+        return dictationPrefix + if (dictationCapitalize) t.replaceFirstChar { it.titlecase() } else t
+    }
+
+    /** Live words go into the field as underlined "composing" text, replaced by the final text. */
+    private fun showPartial(text: String) {
+        if (dictation == null) return
+        currentInputConnection?.setComposingText(shape(text), 1)
+    }
+
+    private fun commitDictation(raw: String) {
+        val ic = currentInputConnection
+        val text = shape(raw)
+        if (text.isEmpty()) {
+            ic?.setComposingText("", 1)
+            ic?.finishComposingText()
+        } else {
+            ic?.commitText(text, 1)
+            if (state.shift == ShiftState.ONCE) state.shift = ShiftState.OFF
+        }
+        dictation = null
+        state.dictation = DictationStatus.Idle
+        runAfterDictation()
+    }
+
+    private fun runAfterDictation() {
+        val next = afterDictation ?: return
+        afterDictation = null
+        perform(next)
+    }
+
     fun cancelDictation() {
-        dictation.stop()
+        dictation?.cancel()
+        dictation = null
+        afterDictation = null
+        currentInputConnection?.let {
+            it.setComposingText("", 1)
+            it.finishComposingText()
+        }
         state.dictation = DictationStatus.Idle
     }
 
     private fun switchDictationLanguage() {
+        if (state.prefs.voiceEngine == VoiceEngine.PARAKEET) {
+            state.notice = "Parakeet detects the language by itself"
+            return
+        }
         val langs = KeyboardPrefs.DICTATION_LANGUAGES
         val i = langs.indexOfFirst { it.first == state.prefs.dictationLanguage }
         val next = langs[(i + 1) % langs.size]
@@ -404,17 +656,6 @@ class InkeyImeService :
         Prefs.save(this, prefs)
         state.prefs = prefs
         state.notice = "Dictation: ${next.second}"
-    }
-
-    private fun commitDictation(raw: String) {
-        val ic = currentInputConnection ?: return
-        val before = ic.getTextBeforeCursor(2, 0)?.toString().orEmpty()
-        val atSentenceStart = state.shift != ShiftState.OFF
-        var text = raw.trim()
-        if (atSentenceStart) text = text.replaceFirstChar { it.titlecase() }
-        val needsSpace = before.isNotEmpty() && !before.last().isWhitespace() && before.last() != '\n'
-        ic.commitText((if (needsSpace) " " else "") + text, 1)
-        if (state.shift == ShiftState.ONCE) state.shift = ShiftState.OFF
     }
 
     companion object {

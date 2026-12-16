@@ -36,6 +36,46 @@ object TextOps {
     }
 }
 
+/** Text shortcuts: a trigger typed before a space expands, e.g. "@@" → your email. */
+object Shortcuts {
+    data class Match(val triggerLength: Int, val expansion: String)
+
+    /**
+     * The shortcut whose trigger ends the text before the cursor, as a whole word
+     * (preceded by whitespace or the start of the field). Longest trigger wins.
+     */
+    fun match(before: CharSequence, shortcuts: Map<String, String>): Match? =
+        shortcuts.entries
+            .filter { (trigger, _) -> trigger.isNotEmpty() && before.endsWith(trigger) }
+            .filter { (trigger, _) ->
+                val start = before.length - trigger.length
+                start == 0 || before[start - 1].isWhitespace()
+            }
+            .maxByOrNull { it.key.length }
+            ?.let { Match(it.key.length, it.value) }
+}
+
+/** Guesses a site name from an app's package, for Relay alias labels: com.netflix.mediaclient → netflix. */
+object AppSite {
+    private val noise = setOf(
+        "com", "org", "net", "fr", "io", "de", "uk", "co", "app", "apps", "android", "mobile", "client",
+        "mediaclient", "main", "prod", "release", "lite", "the", "www", "debug", "beta",
+    )
+
+    /** Browsers: the page's site can't be known from the package. */
+    val browsers = setOf(
+        "org.mozilla.firefox", "org.mozilla.firefox_beta", "org.mozilla.fenix", "com.android.chrome",
+        "com.chrome.beta", "com.sec.android.app.sbrowser", "com.brave.browser", "com.microsoft.emmx",
+        "com.opera.browser", "com.vivaldi.browser", "com.duckduckgo.mobile.android",
+    )
+
+    fun guess(packageName: String?): String? {
+        if (packageName == null || packageName in browsers) return null
+        return packageName.split('.').map { it.lowercase() }.filter { it !in noise && it.length > 1 }
+            .firstOrNull()
+    }
+}
+
 /** Parts worth pasting on their own from a copied text, like Gboard's smart clipboard. */
 object ClipSnippets {
     enum class Kind { CODE, URL, EMAIL, PHONE }

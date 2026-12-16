@@ -4,6 +4,20 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import io.github.clementgre.inkey.core.INKEY_6X4
+import org.json.JSONArray
+import org.json.JSONObject
+
+enum class VoiceEngine(val id: String, val label: String) {
+    ANDROID("android", "Android (instant)"),
+    PARAKEET("parakeet", "Parakeet (on-device model)"),
+    ;
+
+    companion object {
+        fun of(id: String?) = entries.firstOrNull { it.id == id } ?: ANDROID
+    }
+}
+
+data class Shortcut(val trigger: String, val expansion: String)
 
 data class KeyboardPrefs(
     val keyHeightDp: Int = DEFAULT_KEY_HEIGHT,
@@ -11,14 +25,26 @@ data class KeyboardPrefs(
     val autoCapitalize: Boolean = true,
     val doubleSpacePeriod: Boolean = true,
     val clipboardChip: Boolean = true,
-    /** BCP-47 tag passed to the speech recogniser. */
+    /** BCP-47 tag passed to Android's speech recogniser. */
     val dictationLanguage: String = "fr-FR",
     val layoutId: String = INKEY_6X4.id,
+    /** Detect the space taken by the navigation buttons; otherwise use [bottomPaddingDp]. */
+    val bottomPaddingAuto: Boolean = true,
+    /** Manual bottom padding. -1 means three quarters of a row. */
+    val bottomPaddingDp: Int = -1,
+    val shortcuts: List<Shortcut> = emptyList(),
+    val voiceEngine: VoiceEngine = VoiceEngine.ANDROID,
 ) {
+    /** The manual padding, resolving the "¾ of a row" default. */
+    val manualBottomPaddingDp: Int get() = if (bottomPaddingDp < 0) keyHeightDp * 3 / 4 else bottomPaddingDp
+
+    val shortcutMap: Map<String, String> get() = shortcuts.filter { it.trigger.isNotBlank() }.associate { it.trigger to it.expansion }
+
     companion object {
         const val DEFAULT_KEY_HEIGHT = 56
         const val MIN_KEY_HEIGHT = 40
         const val MAX_KEY_HEIGHT = 72
+        const val MAX_BOTTOM_PADDING = 120
         val DICTATION_LANGUAGES = listOf("fr-FR" to "Français", "en-US" to "English")
     }
 }
@@ -39,6 +65,10 @@ object Prefs {
             clipboardChip = p.getBoolean("clipboardChip", d.clipboardChip),
             dictationLanguage = p.getString("dictationLanguage", d.dictationLanguage) ?: d.dictationLanguage,
             layoutId = p.getString("layoutId", d.layoutId) ?: d.layoutId,
+            bottomPaddingAuto = p.getBoolean("bottomPaddingAuto", d.bottomPaddingAuto),
+            bottomPaddingDp = p.getInt("bottomPaddingDp", d.bottomPaddingDp),
+            shortcuts = parseShortcuts(p.getString("shortcuts", null)),
+            voiceEngine = VoiceEngine.of(p.getString("voiceEngine", null)),
         )
     }
 
@@ -51,6 +81,18 @@ object Prefs {
             putBoolean("clipboardChip", prefs.clipboardChip)
             putString("dictationLanguage", prefs.dictationLanguage)
             putString("layoutId", prefs.layoutId)
+            putBoolean("bottomPaddingAuto", prefs.bottomPaddingAuto)
+            putInt("bottomPaddingDp", prefs.bottomPaddingDp)
+            putString("shortcuts", JSONArray(prefs.shortcuts.map { JSONObject().put("t", it.trigger).put("e", it.expansion) }).toString())
+            putString("voiceEngine", prefs.voiceEngine.id)
         }
+    }
+
+    private fun parseShortcuts(json: String?): List<Shortcut> {
+        if (json == null) return emptyList()
+        return runCatching {
+            val arr = JSONArray(json)
+            (0 until arr.length()).map { arr.getJSONObject(it).let { o -> Shortcut(o.getString("t"), o.getString("e")) } }
+        }.getOrDefault(emptyList())
     }
 }

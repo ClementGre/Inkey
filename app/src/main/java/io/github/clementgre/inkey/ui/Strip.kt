@@ -25,7 +25,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.AlternateEmail
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ContentPasteSearch
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Keyboard
@@ -58,6 +60,7 @@ import io.github.clementgre.inkey.ime.KeyboardState
 import io.github.clementgre.inkey.ime.InkeyImeService
 import io.github.clementgre.inkey.ime.Panel
 import io.github.clementgre.inkey.settings.KeyboardPrefs
+import io.github.clementgre.inkey.settings.VoiceEngine
 import kotlinx.coroutines.delay
 
 private val STRIP_HEIGHT = 44.dp
@@ -84,7 +87,8 @@ fun Strip(state: KeyboardState, service: InkeyImeService) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         when (val d = state.dictation) {
-            is DictationStatus.Listening -> DictationBar(d, state, service)
+            is DictationStatus.Listening -> DictationBar(d.level, null, state, service)
+            DictationStatus.Transcribing -> DictationBar(0f, "Transcribing…", state, service)
             is DictationStatus.Error -> {
                 Chip(icon = null, text = d.message, modifier = Modifier.weight(1f)) { service.cancelDictation() }
             }
@@ -108,11 +112,16 @@ fun Strip(state: KeyboardState, service: InkeyImeService) {
                         Chip(Icons.Outlined.Lock, "Open Bitwarden") { service.openBitwarden() }
                     }
                 }
-                if (state.panel != Panel.KEYS) {
-                    StripIcon(Icons.Outlined.Keyboard, "Keyboard") { state.panel = Panel.KEYS }
-                } else {
-                    StripIcon(Icons.Outlined.Shield, "Bitwarden") { service.openBitwarden() }
+                // Always one tap away: clipboard history, Relay aliases, Bitwarden, tools.
+                StripIcon(Icons.Outlined.ContentPasteSearch, "Clipboard history", active = state.panel == Panel.CLIPBOARD) {
+                    state.panel = if (state.panel == Panel.CLIPBOARD) Panel.KEYS else Panel.CLIPBOARD
+                }
+                StripIcon(Icons.Outlined.AlternateEmail, "Firefox Relay") { service.toggleRelay() }
+                StripIcon(Icons.Outlined.Shield, "Bitwarden") { service.openBitwarden() }
+                if (state.panel == Panel.KEYS) {
                     StripIcon(Icons.Outlined.Apps, "Tools") { state.panel = Panel.TOOLS }
+                } else {
+                    StripIcon(Icons.Outlined.Keyboard, "Keyboard", active = true) { state.panel = Panel.KEYS }
                 }
             }
         }
@@ -159,25 +168,30 @@ private fun ClipChips(clip: ClipChip, service: InkeyImeService) {
 }
 
 @Composable
-private fun RowScope.DictationBar(d: DictationStatus.Listening, state: KeyboardState, service: InkeyImeService) {
+private fun RowScope.DictationBar(level: Float, status: String?, state: KeyboardState, service: InkeyImeService) {
     val pulse by rememberInfiniteTransition(label = "pulse").animateFloat(
         initialValue = 0.85f,
         targetValue = 1.15f,
         animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
         label = "pulse",
     )
-    val language = KeyboardPrefs.DICTATION_LANGUAGES.firstOrNull { it.first == state.prefs.dictationLanguage }?.second.orEmpty()
+    val language = if (state.prefs.voiceEngine == VoiceEngine.PARAKEET) {
+        "Parakeet"
+    } else {
+        KeyboardPrefs.DICTATION_LANGUAGES.firstOrNull { it.first == state.prefs.dictationLanguage }?.second.orEmpty()
+    }
     Box(
         Modifier
             .padding(start = 8.dp, end = 10.dp)
             .size(12.dp)
-            .scale(pulse * (0.8f + 0.6f * d.level))
+            .scale(if (status != null) 1f else pulse * (0.8f + 0.6f * level))
             .clip(CircleShape)
-            .background(InkeyColors.Recording),
+            .background(if (status != null) InkeyColors.Accent else InkeyColors.Recording),
     )
     Text(
-        text = d.partial.ifBlank { "Listening… ($language)" },
-        color = if (d.partial.isBlank()) InkeyColors.Hint else InkeyColors.Text,
+        // Live words go straight into the text field; the strip shows the state.
+        text = status ?: "Listening… ($language) · any key stops",
+        color = InkeyColors.Hint,
         fontSize = 14.sp,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
@@ -207,11 +221,17 @@ private fun Chip(icon: ImageVector?, text: String, modifier: Modifier = Modifier
 }
 
 @Composable
-private fun StripIcon(icon: ImageVector, description: String, tint: Color = InkeyColors.Hint, onClick: () -> Unit) {
+private fun StripIcon(
+    icon: ImageVector,
+    description: String,
+    tint: Color = InkeyColors.Hint,
+    active: Boolean = false,
+    onClick: () -> Unit,
+) {
     Box(
-        Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onClick),
+        Modifier.size(40.dp).clip(CircleShape).background(if (active) InkeyColors.Chip else Color.Transparent).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, description, tint = tint, modifier = Modifier.size(22.dp))
+        Icon(icon, description, tint = if (active) InkeyColors.Accent else tint, modifier = Modifier.size(21.dp))
     }
 }

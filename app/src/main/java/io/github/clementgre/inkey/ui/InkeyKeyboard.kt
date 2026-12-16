@@ -8,15 +8,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AlternateEmail
@@ -35,6 +32,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -68,20 +66,29 @@ fun InkeyKeyboard(state: KeyboardState, service: InkeyImeService) {
         }
     }
     val rowHeight = state.prefs.keyHeightDp.dp
+    val density = LocalDensity.current
+    // Room for Samsung's keyboard buttons (hide, switch) drawn over the bottom of the window.
+    val bottomPadding = if (state.prefs.bottomPaddingAuto && state.navInsetPx > 0) {
+        with(density) { state.navInsetPx.toDp() }
+    } else if (state.prefs.bottomPaddingAuto) {
+        rowHeight * 0.75f
+    } else {
+        state.prefs.manualBottomPaddingDp.dp
+    }
 
     Column(
         Modifier
             .fillMaxWidth()
             .background(InkeyColors.Background)
-            // Samsung's navigation buttons sit below the keyboard: keep them on the same black.
-            .windowInsetsPadding(WindowInsets.navigationBars),
+            .padding(bottom = bottomPadding),
     ) {
-        Strip(state, service)
+        state.relay?.let { RelayBarView(it, service) } ?: Strip(state, service)
         val areaHeight = rowHeight * ROWS
         when (state.panel) {
             Panel.KEYS -> KeyGrid(state, handler, rowHeight)
             Panel.TOOLS -> ToolsPanel(service, areaHeight)
             Panel.EMOJI -> EmojiPanel(service, areaHeight)
+            Panel.CLIPBOARD -> ClipboardPanel(state, service, areaHeight)
         }
     }
 }
@@ -111,9 +118,9 @@ internal fun KeyGrid(state: KeyboardState, handler: KeyHandler, rowHeight: Dp) {
 private fun ToolsPanel(service: InkeyImeService, height: Dp) {
     val tools = listOf(
         Tool(Icons.Outlined.Shield, "Bitwarden") { service.openBitwarden() },
-        Tool(Icons.Outlined.AlternateEmail, "Relay · soon", enabled = false) {},
+        Tool(Icons.Outlined.AlternateEmail, "Relay") { service.toggleRelay() },
         Tool(Icons.Outlined.EmojiEmotions, "Emoji") { service.perform(KeyAction.Emoji) },
-        Tool(Icons.Outlined.ContentPaste, "Paste") { service.perform(KeyAction.Paste) },
+        Tool(Icons.Outlined.ContentPaste, "Clipboard") { service.state.panel = Panel.CLIPBOARD },
         Tool(Icons.Outlined.Settings, "Settings") { service.openSettings() },
         Tool(Icons.Outlined.KeyboardHide, "Hide") { service.hideKeyboard() },
     )

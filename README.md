@@ -16,21 +16,29 @@ without tiny keys.
   ↗ acute (é), ↓ diaeresis (ë ü ï) and cedilla (ç).
 - Apostrophe → and hyphen ← on `e`. Comma and period carry the rest of the punctuation.
 - Side column: backspace (swipe ← deletes a word), shift (tap again for caps lock), enter.
-- Bottom row: comma, dictation, space (slide to move the cursor), period, `123`
-  (swipes on it: select all, copy, cut, paste, undo, redo).
+- Bottom row: comma, space (slide to move the cursor), period, dictation, `123`
+  (swipe ↑ copy, ↓ paste; other swipes: select all, cut, undo, redo).
 
 Thumb-Key's *Français FrappeFluide (fr+en)* layout is also included and can be picked in settings.
 
 ## Features
 
-- True-black theme with rounded keys, built to sit above Samsung's navigation buttons.
+- True-black theme with rounded keys. Bottom space is auto-detected above the navigation
+  buttons (falls back to ¾ of a row), or set by hand in settings.
+- Top bar, always one tap away: clipboard history, Firefox Relay, Bitwarden, tools.
 - Suggestion strip: paste chip for what you just copied (passwords masked, one-time codes,
-  links, emails and phone numbers offered on their own), Bitwarden suggestions through
-  Android's inline autofill, and a Bitwarden button.
-- Dictation (interim): Android's on-device speech recognition, French or English
-  (long-press the mic to switch). A local Parakeet model is planned.
-- Emoji panel, tools panel, haptics, auto-capitalisation, double space → period.
-- No internet permission.
+  links, emails and phone numbers offered on their own) and Bitwarden suggestions through
+  Android's inline autofill.
+- Clipboard history: the last 30 copies, with pins. Clips that apps mark as sensitive are skipped.
+- Firefox Relay: paste your API key in settings (stored encrypted with the Android Keystore).
+  The Relay bar finds the alias made for the current app, searches the others, or creates a new one.
+- Text shortcuts, like `@@` → your email, expanded when you type space.
+- Dictation writes live into the field and stops when you press any key. Two engines:
+  - Android: the system's on-device recogniser (the same one Samsung's keyboard uses), near instant.
+  - Parakeet TDT 0.6B v3 (via sherpa-onnx): downloaded once (about 490 MB), fully offline,
+    more accurate and handles French and English in one sentence; takes a moment after you stop.
+- Backspace repeats in two speeds. Emoji panel, haptics, auto-capitalisation, double space → period.
+- Internet is used only for Firefox Relay and the one-time model download.
 
 ## Install
 

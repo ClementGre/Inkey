@@ -3,15 +3,17 @@ package io.github.clementgre.inkey.ime
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.clementgre.inkey.core.ClipSnippets
 import io.github.clementgre.inkey.core.INKEY_6X4
 import io.github.clementgre.inkey.core.Layout
 import io.github.clementgre.inkey.core.ShiftState
+import io.github.clementgre.inkey.relay.RelayAlias
 import io.github.clementgre.inkey.settings.KeyboardPrefs
 
-enum class Panel { KEYS, TOOLS, EMOJI }
+enum class Panel { KEYS, TOOLS, EMOJI, CLIPBOARD }
 
 /** Something copied recently, offered as a "paste" chip. */
 data class ClipChip(
@@ -26,9 +28,20 @@ data class InlineChip(val view: View, val pinned: Boolean)
 
 sealed interface DictationStatus {
     data object Idle : DictationStatus
-    data class Listening(val partial: String, val level: Float) : DictationStatus
+    data class Listening(val level: Float) : DictationStatus
+    data object Transcribing : DictationStatus
     data class Error(val message: String) : DictationStatus
 }
+
+/** The Relay bar: open while the person searches or picks an alias; typed letters go to [query]. */
+data class RelayBar(
+    val query: String = "",
+    /** Site guessed from the app in front, used to rank aliases and label new ones. */
+    val site: String? = null,
+    val aliases: List<RelayAlias> = emptyList(),
+    val busy: Boolean = false,
+    val message: String? = null,
+)
 
 /** Everything the keyboard UI draws. Written by the service, read by Compose. */
 class KeyboardState {
@@ -38,13 +51,18 @@ class KeyboardState {
     var panel by mutableStateOf(Panel.KEYS)
     var prefs by mutableStateOf(KeyboardPrefs())
 
+    /** Height of the navigation buttons drawn over the keyboard's bottom edge, in px (0 if none). */
+    var navInsetPx by mutableIntStateOf(0)
+
     /** The editor's action (EditorInfo.IME_ACTION_*), or IME_ACTION_NONE when enter types a new line. */
-    var enterAction by mutableStateOf(EditorInfo.IME_ACTION_NONE)
+    var enterAction by mutableIntStateOf(EditorInfo.IME_ACTION_NONE)
     var isPasswordField by mutableStateOf(false)
 
     var clip by mutableStateOf<ClipChip?>(null)
+    var clipHistory by mutableStateOf<List<ClipItem>>(emptyList())
     var inline by mutableStateOf<List<InlineChip>>(emptyList())
     var dictation by mutableStateOf<DictationStatus>(DictationStatus.Idle)
+    var relay by mutableStateOf<RelayBar?>(null)
 
     /** A short message shown in the strip, e.g. after switching the dictation language. */
     var notice by mutableStateOf<String?>(null)

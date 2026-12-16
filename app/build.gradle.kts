@@ -1,4 +1,21 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.security.MessageDigest
+
+// sherpa-onnx isn't on Maven Central: fetch its release AAR once and check its hash.
+val sherpaVersion = "1.13.8"
+val sherpaSha256 = "633c24321e06b1fe79feafa03ea16cbc0f8a286641e2da3559bac91bdb13bd96"
+val sherpaAar = layout.projectDirectory.file("libs/sherpa-onnx-$sherpaVersion.aar").asFile
+
+if (!sherpaAar.isFile) {
+    sherpaAar.parentFile.mkdirs()
+    val tmp = File(sherpaAar.path + ".part")
+    uri("https://github.com/k2-fsa/sherpa-onnx/releases/download/v$sherpaVersion/sherpa-onnx-$sherpaVersion.aar")
+        .toURL().openStream().use { input -> tmp.outputStream().use { input.copyTo(it) } }
+    val digest = MessageDigest.getInstance("SHA-256").digest(tmp.readBytes())
+        .joinToString("") { b -> "%02x".format(b) }
+    check(digest == sherpaSha256) { "sherpa-onnx AAR checksum mismatch: $digest" }
+    tmp.renameTo(sherpaAar)
+}
 
 plugins {
     id("com.android.application")
@@ -21,7 +38,10 @@ android {
         minSdk = 33
         targetSdk = 37
         versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 1
-        versionName = (project.findProperty("versionName") as String?) ?: "0.1.0"
+        versionName = (project.findProperty("versionName") as String?) ?: "0.2.0"
+
+        // sherpa-onnx ships native code for four ABIs; phones like the Galaxy S26 only need arm64.
+        ndk { abiFilters += "arm64-v8a" }
     }
 
     // Release signing comes from CI secrets; without them the release APK is left unsigned.
@@ -82,4 +102,8 @@ dependencies {
 
     // Emoji panel
     implementation("androidx.emoji2:emoji2-emojipicker:1.7.0")
+
+    // On-device speech recognition (Parakeet) and unpacking its model download
+    implementation(files(sherpaAar))
+    implementation("org.apache.commons:commons-compress:1.28.0")
 }

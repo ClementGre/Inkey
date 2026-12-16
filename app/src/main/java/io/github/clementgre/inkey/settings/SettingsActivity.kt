@@ -27,8 +27,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material3.Button
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -196,21 +199,82 @@ private fun SettingsScreen(
             Toggle("Paste chip after copying", prefs.clipboardChip) { update(prefs.copy(clipboardChip = it)) }
         }
 
-        Section("Dictation") {
+        Section("Bottom space") {
             Text(
-                "Uses Android's on-device speech recognition for now. Long-press the mic key to switch language.",
+                "Keeps the keys above the navigation buttons Samsung draws under the keyboard.",
                 color = InkeyColors.Hint,
                 fontSize = 14.sp,
             )
-            val langs = KeyboardPrefs.DICTATION_LANGUAGES
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                langs.forEachIndexed { i, (tag, name) ->
-                    SegmentedButton(
-                        selected = prefs.dictationLanguage == tag,
-                        onClick = { update(prefs.copy(dictationLanguage = tag)) },
-                        shape = SegmentedButtonDefaults.itemShape(i, langs.size),
-                    ) { Text(name) }
+            Toggle("Detect automatically", prefs.bottomPaddingAuto) { update(prefs.copy(bottomPaddingAuto = it)) }
+            if (!prefs.bottomPaddingAuto) {
+                Text("Bottom space: ${prefs.manualBottomPaddingDp} dp", color = InkeyColors.Text, fontSize = 15.sp)
+                Slider(
+                    value = prefs.manualBottomPaddingDp.toFloat(),
+                    onValueChange = { update(prefs.copy(bottomPaddingDp = it.toInt())) },
+                    valueRange = 0f..KeyboardPrefs.MAX_BOTTOM_PADDING.toFloat(),
+                )
+            }
+        }
+
+        Section("Text shortcuts") {
+            Text(
+                "Type the shortcut then space, and it becomes the full text. For example @@ → your email.",
+                color = InkeyColors.Hint,
+                fontSize = 14.sp,
+            )
+            prefs.shortcuts.forEachIndexed { i, sc ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = sc.trigger,
+                        onValueChange = { v -> update(prefs.copy(shortcuts = prefs.shortcuts.toMutableList().also { it[i] = sc.copy(trigger = v.trim()) })) },
+                        label = { Text("Type") },
+                        singleLine = true,
+                        modifier = Modifier.weight(0.35f),
+                    )
+                    OutlinedTextField(
+                        value = sc.expansion,
+                        onValueChange = { v -> update(prefs.copy(shortcuts = prefs.shortcuts.toMutableList().also { it[i] = sc.copy(expansion = v) })) },
+                        label = { Text("Becomes") },
+                        modifier = Modifier.weight(0.65f),
+                    )
+                    IconButton(onClick = { update(prefs.copy(shortcuts = prefs.shortcuts.filterIndexed { j, _ -> j != i })) }) {
+                        Icon(Icons.Outlined.Delete, "Delete", tint = InkeyColors.Hint)
+                    }
                 }
+            }
+            TextButton(onClick = { update(prefs.copy(shortcuts = prefs.shortcuts + Shortcut("", ""))) }) { Text("Add a shortcut") }
+        }
+
+        RelaySection()
+
+        Section("Dictation") {
+            Text(
+                "Any key stops dictation. Android's engine is the same one Samsung's keyboard uses: instant, " +
+                    "one language at a time. Parakeet runs a larger model on the phone: a second or two slower, " +
+                    "more accurate, and it detects French or English by itself.",
+                color = InkeyColors.Hint,
+                fontSize = 14.sp,
+            )
+            VoiceEngine.entries.forEach { engine ->
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    RadioButton(selected = prefs.voiceEngine == engine, onClick = { update(prefs.copy(voiceEngine = engine)) })
+                    Text(engine.label, color = InkeyColors.Text, fontSize = 15.sp)
+                }
+            }
+            if (prefs.voiceEngine == VoiceEngine.ANDROID) {
+                Text("Language (long-press the mic to switch)", color = InkeyColors.Hint, fontSize = 13.sp)
+                val langs = KeyboardPrefs.DICTATION_LANGUAGES
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    langs.forEachIndexed { i, (tag, name) ->
+                        SegmentedButton(
+                            selected = prefs.dictationLanguage == tag,
+                            onClick = { update(prefs.copy(dictationLanguage = tag)) },
+                            shape = SegmentedButtonDefaults.itemShape(i, langs.size),
+                        ) { Text(name) }
+                    }
+                }
+            } else {
+                ParakeetDownload()
             }
         }
 
@@ -229,7 +293,7 @@ private fun SettingsScreen(
 }
 
 @Composable
-private fun Section(title: String, content: @Composable () -> Unit) {
+internal fun Section(title: String, content: @Composable () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -260,7 +324,7 @@ private fun Step(done: Boolean, title: String, action: String, onClick: () -> Un
 }
 
 @Composable
-private fun Toggle(title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun Toggle(title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         Text(title, color = InkeyColors.Text, fontSize = 15.sp, modifier = Modifier.weight(1f))
         Switch(checked = checked, onCheckedChange = onChange)
