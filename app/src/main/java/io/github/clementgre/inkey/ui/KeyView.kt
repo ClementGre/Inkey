@@ -1,0 +1,230 @@
+package io.github.clementgre.inkey.ui
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.clementgre.inkey.core.Dir
+import io.github.clementgre.inkey.core.Gesture
+import io.github.clementgre.inkey.core.Gestures
+import io.github.clementgre.inkey.core.Key
+import io.github.clementgre.inkey.core.KeyAction
+import io.github.clementgre.inkey.core.KeyIcon
+import io.github.clementgre.inkey.core.KeyStyle
+import io.github.clementgre.inkey.core.ShiftState
+import io.github.clementgre.inkey.core.SlideMode
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** Callbacks from a key to the keyboard. */
+interface KeyHandler {
+    fun onGesture(gesture: Gesture)
+    fun onAction(action: KeyAction)
+    fun onCursor(steps: Int)
+    fun onPress()
+}
+
+private const val REPEAT_MS = 55L
+
+@Composable
+fun KeyView(
+    key: Key,
+    shift: ShiftState,
+    enterIcon: ImageVector,
+    handler: KeyHandler,
+    modifier: Modifier = Modifier,
+    accentOverride: Boolean = false,
+) {
+    // null = not pressed; otherwise where the finger would end the gesture right now.
+    var active by remember { mutableStateOf<Dir?>(null) }
+    val currentKey by rememberUpdatedState(key)
+    val h by rememberUpdatedState(handler)
+    val density = LocalDensity.current
+    val minSwipe = with(density) { 16.dp.toPx() }
+    val slideStep = with(density) { 9.dp.toPx() }
+
+    val (base, pressed) = when {
+        key.style == KeyStyle.ACCENT || accentOverride -> InkeyColors.AccentKey to InkeyColors.AccentKeyPressed
+        key.style == KeyStyle.LETTER -> InkeyColors.Letter to InkeyColors.LetterPressed
+        else -> InkeyColors.Control to InkeyColors.ControlPressed
+    }
+    val bg by animateColorAsState(if (active != null) pressed else base, tween(if (active != null) 0 else 140), label = "key")
+
+    Box(
+        modifier
+            .padding(horizontal = 2.5.dp, vertical = 3.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(bg)
+            .pointerInput(Unit) {
+                coroutineScope {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        down.consume()
+                        val k = currentKey
+                        h.onPress()
+                        active = Dir.CENTER
+                        var consumedByHold = false
+                        var sliding = false
+                        var slideOrigin = down.position.x
+
+                        val holdJob = launch {
+                            delay(viewConfiguration.longPressTimeoutMillis)
+                            if (active != Dir.CENTER || sliding) return@launch
+                            val center = k.center?.action
+                            if (k.repeatable && center != null) {
+                                consumedByHold = true
+                                while (true) {
+                                    h.onAction(center)
+                                    delay(REPEAT_MS)
+                                }
+                            } else if (k.longPress != null) {
+                                consumedByHold = true
+                                h.onPress()
+                                h.onAction(k.longPress!!)
+                            }
+                        }
+
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) {
+                                change.consume()
+                                break
+                            }
+                            val dx = change.position.x - down.position.x
+                            val dy = change.position.y - down.position.y
+                            if (k.slide == SlideMode.CURSOR) {
+                                if (!sliding && kotlin.math.abs(dx) > minSwipe) {
+                                    sliding = true
+                                    holdJob.cancel()
+                                    slideOrigin = change.position.x
+                                }
+                                if (sliding) {
+                                    val steps = ((change.position.x - slideOrigin) / slideStep).toInt()
+                                    if (steps != 0) {
+                                        h.onCursor(steps)
+                                        slideOrigin += steps * slideStep
+                                    }
+                                }
+                            } else if (!consumedByHold) {
+                                val d = Gestures.direction(dx, dy, minSwipe)
+                                if (d != active) {
+                                    active = d
+                                    if (d != Dir.CENTER) holdJob.cancel()
+                                }
+                            }
+                            change.consume()
+                        }
+                        holdJob.cancel()
+                        val dir = active ?: Dir.CENTER
+                        active = null
+                        if (!consumedByHold && !sliding) k.resolve(dir)?.let { h.onGesture(it) }
+                    }
+                }
+            },
+    ) {
+        KeyLabels(key, shift, enterIcon, active)
+    }
+}
+
+@Composable
+private fun KeyLabels(key: Key, shift: ShiftState, enterIcon: ImageVector, active: Dir?) {
+    val swiping = active != null && active != Dir.CENTER
+    for ((dir, gesture) in key.gestures) {
+        val label = gesture.label ?: continue
+        val isActive = dir == active && swiping
+        val align = when (dir) {
+            Dir.CENTER -> Alignment.Center
+            Dir.TOP_LEFT -> Alignment.TopStart
+            Dir.TOP -> Alignment.TopCenter
+            Dir.TOP_RIGHT -> Alignment.TopEnd
+            Dir.LEFT -> Alignment.CenterStart
+            Dir.RIGHT -> Alignment.CenterEnd
+            Dir.BOTTOM_LEFT -> Alignment.BottomStart
+            Dir.BOTTOM -> Alignment.BottomCenter
+            Dir.BOTTOM_RIGHT -> Alignment.BottomEnd
+        }
+        val isCenter = dir == Dir.CENTER
+        val color = when {
+            isActive -> InkeyColors.Accent
+            isCenter && swiping -> InkeyColors.HintMuted
+            isCenter -> InkeyColors.Text
+            gesture.action.isShift() && shift != ShiftState.OFF -> InkeyColors.Accent
+            gesture.muted -> InkeyColors.HintMuted
+            else -> InkeyColors.Hint
+        }
+        Box(Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 4.dp), contentAlignment = align) {
+            val icon = when {
+                gesture.action == KeyAction.Enter -> enterIcon
+                gesture.action.isShift() && shift == ShiftState.LOCKED -> KeyIcon.CAPS_LOCK.vector()
+                else -> label.icon?.vector()
+            }
+            if (icon != null) {
+                Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(iconSize(isCenter, isActive)))
+            } else {
+                val text = label.text.orEmpty().let { if (gesture.action is KeyAction.Text) shift.apply(it) else it }
+                val size = textSize(key, isCenter, isActive, text)
+                Text(
+                    text = text,
+                    color = color,
+                    fontSize = size,
+                    // Tight line boxes so hints above and below don't collide with the letter on short keys.
+                    style = TextStyle(
+                        lineHeight = size,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
+                    ),
+                    fontWeight = if (isCenter && key.style == KeyStyle.LETTER) FontWeight.Medium else FontWeight.Normal,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        }
+    }
+}
+
+private fun KeyAction.isShift() = this == KeyAction.ShiftUp || this == KeyAction.ShiftCycle
+
+private fun iconSize(center: Boolean, active: Boolean): Dp = when {
+    center -> 22.dp
+    active -> 18.dp
+    else -> 12.dp
+}
+
+private fun textSize(key: Key, center: Boolean, active: Boolean, text: String): TextUnit = when {
+    center && key.style == KeyStyle.SPACE -> 11.sp
+    center && key.style != KeyStyle.LETTER -> 14.sp
+    center -> if (text.length > 1) 17.sp else 21.sp
+    active -> 18.sp
+    text.length > 1 -> 9.sp
+    else -> 10.5.sp
+}

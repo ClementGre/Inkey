@@ -1,0 +1,217 @@
+package io.github.clementgre.inkey.ui
+
+import android.view.ViewGroup
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Phone
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Sms
+import androidx.compose.material.icons.outlined.Stop
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import io.github.clementgre.inkey.core.ClipSnippets
+import io.github.clementgre.inkey.ime.ClipChip
+import io.github.clementgre.inkey.ime.DictationStatus
+import io.github.clementgre.inkey.ime.KeyboardState
+import io.github.clementgre.inkey.ime.InkeyImeService
+import io.github.clementgre.inkey.ime.Panel
+import io.github.clementgre.inkey.settings.KeyboardPrefs
+import kotlinx.coroutines.delay
+
+private val STRIP_HEIGHT = 44.dp
+
+/** The bar above the keys: paste, Bitwarden, dictation status, notices. */
+@Composable
+fun Strip(state: KeyboardState, service: InkeyImeService) {
+    // Chips expire on their own: a stale "paste" is noise.
+    state.clip?.let { clip ->
+        LaunchedEffect(clip) {
+            delay((InkeyImeService.CLIP_CHIP_MS - (System.currentTimeMillis() - clip.copiedAt)).coerceAtLeast(0))
+            if (state.clip == clip) state.clip = null
+        }
+    }
+    state.notice?.let { notice ->
+        LaunchedEffect(notice) {
+            delay(1800)
+            if (state.notice == notice) state.notice = null
+        }
+    }
+
+    Row(
+        Modifier.fillMaxWidth().height(STRIP_HEIGHT).padding(horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        when (val d = state.dictation) {
+            is DictationStatus.Listening -> DictationBar(d, state, service)
+            is DictationStatus.Error -> {
+                Chip(icon = null, text = d.message, modifier = Modifier.weight(1f)) { service.cancelDictation() }
+            }
+            DictationStatus.Idle -> {
+                Row(
+                    Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    state.notice?.let { Chip(icon = null, text = it) {} }
+                    state.clip?.let { ClipChips(it, service) }
+                    state.inline.forEach { chip ->
+                        key(chip.view) {
+                            AndroidView(
+                                factory = { chip.view.also { (it.parent as? ViewGroup)?.removeView(it) } },
+                                modifier = Modifier.height(InkeyImeService.CHIP_HEIGHT_DP.dp),
+                            )
+                        }
+                    }
+                    if (state.isPasswordField && state.inline.isEmpty()) {
+                        Chip(Icons.Outlined.Lock, "Open Bitwarden") { service.openBitwarden() }
+                    }
+                }
+                if (state.panel != Panel.KEYS) {
+                    StripIcon(Icons.Outlined.Keyboard, "Keyboard") { state.panel = Panel.KEYS }
+                } else {
+                    StripIcon(Icons.Outlined.Shield, "Bitwarden") { service.openBitwarden() }
+                    StripIcon(Icons.Outlined.Apps, "Tools") { state.panel = Panel.TOOLS }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClipChips(clip: ClipChip, service: InkeyImeService) {
+    val preview = if (clip.sensitive) "••••••••" else clip.text.replace(Regex("\\s+"), " ").trim()
+    Row(
+        Modifier.height(InkeyImeService.CHIP_HEIGHT_DP.dp).clip(RoundedCornerShape(18.dp)).background(InkeyColors.Chip),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            Modifier.fillMaxHeight().clickable { service.pasteClip(clip.text) }.padding(start = 12.dp, end = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Outlined.ContentPaste, null, tint = InkeyColors.Accent, modifier = Modifier.size(16.dp))
+            Text(
+                preview,
+                color = InkeyColors.Text,
+                fontSize = 14.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 6.dp).widthIn(max = 180.dp),
+            )
+        }
+        Box(
+            Modifier.fillMaxHeight().clickable { service.dismissClip() }.padding(start = 2.dp, end = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Outlined.Close, "Dismiss", tint = InkeyColors.Hint, modifier = Modifier.size(14.dp))
+        }
+    }
+    clip.snippets.forEach { s ->
+        val icon = when (s.kind) {
+            ClipSnippets.Kind.CODE -> Icons.Outlined.Sms
+            ClipSnippets.Kind.URL -> Icons.Outlined.Link
+            ClipSnippets.Kind.EMAIL -> Icons.Outlined.Email
+            ClipSnippets.Kind.PHONE -> Icons.Outlined.Phone
+        }
+        Chip(icon, s.text) { service.pasteClip(s.text) }
+    }
+}
+
+@Composable
+private fun RowScope.DictationBar(d: DictationStatus.Listening, state: KeyboardState, service: InkeyImeService) {
+    val pulse by rememberInfiniteTransition(label = "pulse").animateFloat(
+        initialValue = 0.85f,
+        targetValue = 1.15f,
+        animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
+        label = "pulse",
+    )
+    val language = KeyboardPrefs.DICTATION_LANGUAGES.firstOrNull { it.first == state.prefs.dictationLanguage }?.second.orEmpty()
+    Box(
+        Modifier
+            .padding(start = 8.dp, end = 10.dp)
+            .size(12.dp)
+            .scale(pulse * (0.8f + 0.6f * d.level))
+            .clip(CircleShape)
+            .background(InkeyColors.Recording),
+    )
+    Text(
+        text = d.partial.ifBlank { "Listening… ($language)" },
+        color = if (d.partial.isBlank()) InkeyColors.Hint else InkeyColors.Text,
+        fontSize = 14.sp,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.weight(1f),
+    )
+    StripIcon(Icons.Outlined.Close, "Cancel") { service.cancelDictation() }
+    StripIcon(Icons.Outlined.Stop, "Stop", tint = InkeyColors.Recording) { service.toggleDictation() }
+}
+
+@Composable
+private fun Chip(icon: ImageVector?, text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Row(
+        modifier
+            .height(InkeyImeService.CHIP_HEIGHT_DP.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(InkeyColors.Chip)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            Icon(icon, null, tint = InkeyColors.Accent, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.size(6.dp))
+        }
+        Text(text, color = InkeyColors.Text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun StripIcon(icon: ImageVector, description: String, tint: Color = InkeyColors.Hint, onClick: () -> Unit) {
+    Box(
+        Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, description, tint = tint, modifier = Modifier.size(22.dp))
+    }
+}
