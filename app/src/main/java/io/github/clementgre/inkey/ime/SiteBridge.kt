@@ -32,7 +32,7 @@ class SiteBridge(private val context: Context) {
 
     fun start() {
         if (server != null) return
-        val socket = runCatching { ServerSocket(PORT, 8, InetAddress.getLoopbackAddress()) }
+        val socket = runCatching { ServerSocket(PORT, 8, InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))) }
             .onFailure { Log.w(TAG, "Can't listen on 127.0.0.1:$PORT", it) }
             .getOrNull() ?: return
         server = socket
