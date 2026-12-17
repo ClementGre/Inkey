@@ -1,6 +1,7 @@
 package io.github.clementgre.inkey.voice
 
 import android.content.Context
+import android.util.Log
 import com.google.mlkit.genai.common.DownloadCallback
 import com.google.mlkit.genai.common.FeatureStatus
 import com.google.mlkit.genai.common.GenAiException
@@ -65,11 +66,14 @@ class NanoCleanup(private val context: Context) {
         /** About 150 words: the API takes up to 256 tokens. */
         const val MAX_WORDS = 150
 
+        /** A one-line description for the screen; the full stack trace goes to logcat under "InkeyNano". */
         fun describe(e: Throwable): String {
+            Log.e("InkeyNano", "Gemini Nano call failed", e)
             val cause = generateSequence(e) { it.cause }.firstOrNull { it is GenAiException } as GenAiException?
             return when {
                 cause != null -> "Gemini Nano error ${cause.errorCode}: ${cause.message ?: "no details"}"
-                else -> e.message ?: e.javaClass.simpleName
+                else -> "${e.javaClass.simpleName}: ${e.message ?: "no details"}" +
+                    (e.stackTrace.firstOrNull()?.let { " (at ${it.className.substringAfterLast('.')}.${it.methodName})" } ?: "")
             }
         }
     }
