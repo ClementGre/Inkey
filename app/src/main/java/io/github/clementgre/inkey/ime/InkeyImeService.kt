@@ -101,10 +101,12 @@ class InkeyImeService :
     private var lastSpaceAt = 0L
     private var dismissedClipAt = 0L
 
+    private val siteBridge by lazy { SiteBridge(this) }
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener { refreshClip(fromListener = true) }
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
         state.prefs = Prefs.load(this)
         state.layout = layoutById(state.prefs.layoutId)
+        if (state.prefs.firefoxBridge) siteBridge.start() else siteBridge.stop()
     }
 
     override fun onCreate() {
@@ -121,10 +123,12 @@ class InkeyImeService :
         history = ClipboardHistory(this)
         state.clipHistory = history.items
         relayStore = RelayStore(this)
+        if (state.prefs.firefoxBridge) siteBridge.start()
     }
 
     override fun onDestroy() {
         clipboard.removePrimaryClipChangedListener(clipListener)
+        siteBridge.stop()
         Prefs.of(this).unregisterOnSharedPreferenceChangeListener(prefsListener)
         dictation?.release()
         if (state.prefs.voiceEngine == VoiceEngine.PARAKEET) parakeet.release()
@@ -484,7 +488,8 @@ class InkeyImeService :
             return
         }
         state.panel = Panel.KEYS
-        val site = AppSite.guess(currentInputEditorInfo?.packageName)
+        val pkg = currentInputEditorInfo?.packageName
+        val site = if (pkg in AppSite.firefoxes) AppSite.fromHost(siteBridge.recentHost()) else AppSite.guess(pkg)
         if (!relayStore.hasKey) {
             state.relay = RelayBar(site = site, message = "Add your Relay API key in Inkey settings")
             return

@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body { font: 16px system-ui, sans-serif; margin: 16px; color: #e8e8e8; background: #000; }
+    input { font: 18px monospace; width: 100%; box-sizing: border-box; padding: 10px; margin: 8px 0;
+            background: #1c1c1e; color: #fff; border: 1px solid #444; border-radius: 10px; }
+    button { font: inherit; padding: 10px 16px; border: 0; border-radius: 10px; background: #8ab4ff; color: #000; }
+    p { color: #aaa; }
+    #status { color: #e8e8e8; }
+  </style>
+</head>
+<body>
+  <p>In Inkey's settings, turn on <b>Listen for the Firefox extension</b>, then paste the pairing code here.</p>
+  <input id="token" placeholder="Pairing code" autocomplete="off" spellcheck="false">
+  <button id="save">Save and test</button>
+  <p id="status"></p>
+  <script src="options.js"></script>
+</body>
+</html>

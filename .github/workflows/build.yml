@@ -69,3 +69,19 @@ jobs:
         with:
           files: inkey-*.apk
           generate_release_notes: true
+
+  extension:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Lint and pack the Firefox extension
+        run: |
+          npx --yes web-ext@8 lint --source-dir extension --self-hosted
+          npx --yes web-ext@8 build --source-dir extension --artifacts-dir dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: inkey-firefox-extension
+          path: dist/*.zip

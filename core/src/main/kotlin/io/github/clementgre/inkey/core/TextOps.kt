@@ -69,6 +69,22 @@ object AppSite {
         "com.opera.browser", "com.vivaldi.browser", "com.duckduckgo.mobile.android",
     )
 
+    /** Firefox builds the Inkey extension runs in. */
+    val firefoxes = setOf(
+        "org.mozilla.firefox", "org.mozilla.firefox_beta", "org.mozilla.fenix", "org.mozilla.fennec_fdroid",
+        "io.github.forkmaintainers.iceraven",
+    )
+
+    /** Site name from a web host: accounts.google.com → google, bbc.co.uk → bbc. */
+    fun fromHost(host: String?): String? {
+        val labels = host?.lowercase()?.trim('.')?.split('.')?.filter { it.isNotEmpty() } ?: return null
+        if (labels.size < 2) return labels.firstOrNull()
+        val second = labels[labels.size - 2]
+        val countrySecondLevel = labels.size >= 3 && labels.last().length == 2 &&
+            second in setOf("co", "com", "org", "net", "gov", "ac", "gouv")
+        return if (countrySecondLevel) labels[labels.size - 3] else second
+    }
+
     fun guess(packageName: String?): String? {
         if (packageName == null || packageName in browsers) return null
         return packageName.split('.').map { it.lowercase() }.filter { it !in noise && it.length > 1 }

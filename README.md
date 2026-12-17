@@ -32,6 +32,7 @@ Thumb-Key's *Français FrappeFluide (fr+en)* layout is also included and can be 
 - Clipboard history: the last 30 copies, with pins. Clips that apps mark as sensitive are skipped.
 - Firefox Relay: paste your API key in settings (stored encrypted with the Android Keystore).
   The Relay bar finds the alias made for the current app, searches the others, or creates a new one.
+- Firefox extension (in `extension/`): tells the Relay bar which site Firefox shows.
 - Text shortcuts, like `@@` → your email, expanded when you type space.
 - Dictation writes live into the field and stops when you press any key. Two engines:
   - Android: the system's on-device recogniser (the same one Samsung's keyboard uses), near instant.

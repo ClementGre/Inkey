@@ -34,6 +34,7 @@ data class KeyboardPrefs(
     val bottomPaddingDp: Int = -1,
     val shortcuts: List<Shortcut> = emptyList(),
     val voiceEngine: VoiceEngine = VoiceEngine.ANDROID,
+    val firefoxBridge: Boolean = false,
 ) {
     /** The manual padding, resolving the "¾ of a row" default. */
     val manualBottomPaddingDp: Int get() = if (bottomPaddingDp < 0) keyHeightDp * 3 / 4 else bottomPaddingDp
@@ -69,6 +70,7 @@ object Prefs {
             bottomPaddingDp = p.getInt("bottomPaddingDp", d.bottomPaddingDp),
             shortcuts = parseShortcuts(p.getString("shortcuts", null)),
             voiceEngine = VoiceEngine.of(p.getString("voiceEngine", null)),
+            firefoxBridge = p.getBoolean("firefoxBridge", d.firefoxBridge),
         )
     }
 
@@ -85,6 +87,7 @@ object Prefs {
             putInt("bottomPaddingDp", prefs.bottomPaddingDp)
             putString("shortcuts", JSONArray(prefs.shortcuts.map { JSONObject().put("t", it.trigger).put("e", it.expansion) }).toString())
             putString("voiceEngine", prefs.voiceEngine.id)
+            putBoolean("firefoxBridge", prefs.firefoxBridge)
         }
     }
 

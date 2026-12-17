@@ -247,6 +247,8 @@ private fun SettingsScreen(
 
         RelaySection()
 
+        FirefoxSection(prefs.firefoxBridge) { update(prefs.copy(firefoxBridge = it)) }
+
         Section("Dictation") {
             Text(
                 "Any key stops dictation. Android's engine is the same one Samsung's keyboard uses: instant, " +

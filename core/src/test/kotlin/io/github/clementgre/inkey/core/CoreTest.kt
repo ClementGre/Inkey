@@ -164,4 +164,12 @@ class AppSiteTest {
         assertEquals("leboncoin", AppSite.guess("fr.leboncoin"))
         assertEquals(null, AppSite.guess("org.mozilla.firefox"))
     }
+
+    @Test fun hosts() {
+        assertEquals("google", AppSite.fromHost("accounts.google.com"))
+        assertEquals("bbc", AppSite.fromHost("www.bbc.co.uk"))
+        assertEquals("impots", AppSite.fromHost("www.impots.gouv.fr"))
+        assertEquals("github", AppSite.fromHost("github.com"))
+        assertEquals("localhost", AppSite.fromHost("localhost"))
+    }
 }
