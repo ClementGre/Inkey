@@ -43,26 +43,9 @@ private fun icon(action: KeyAction, icon: KeyIcon) = Gesture(action, KeyLabel(ic
 
 private const val SIDE = 0.72f
 
-private const val NNBSP = " " // narrow no-break space, French typography before ; ! ?
-private const val NBSP = " "
+private val BACKSPACE_FF = BACKSPACE_KEY.copy(weight = SIDE)
+private val ENTER_FF = ENTER_KEY.copy(weight = SIDE)
 
-val BACKSPACE_KEY = Key(
-    gestures = mapOf(
-        CENTER to icon(KeyAction.Backspace, KeyIcon.BACKSPACE),
-        LEFT to Gesture(KeyAction.DeleteWordBefore, null),
-        RIGHT to Gesture(KeyAction.DeleteWordAfter, null),
-    ),
-    style = KeyStyle.CONTROL,
-    weight = SIDE,
-    repeatable = true,
-)
-
-val ENTER_KEY = Key(
-    gestures = mapOf(CENTER to icon(KeyAction.Enter, KeyIcon.ENTER)),
-    style = KeyStyle.ACCENT,
-    weight = SIDE,
-    longPress = KeyAction.NewLine,
-)
 
 /** Tap switches page; swipes are the edit actions, as in Thumb-Key. */
 private fun pageKey(label: String, action: KeyAction) = Key(
@@ -79,29 +62,17 @@ private fun pageKey(label: String, action: KeyAction) = Key(
     weight = SIDE,
 )
 
-/** Tap starts dictation; long-press switches the dictation language (French / English). */
-val MIC_KEY = Key(
-    gestures = mapOf(CENTER to icon(KeyAction.Mic, KeyIcon.MIC)),
-    style = KeyStyle.CONTROL,
-    longPress = KeyAction.SwitchDictationLanguage,
-)
+private fun spaceKey(weight: Float) = spaceBar(weight, nonBreaking = false)
 
-private fun spaceKey(weight: Float) = Key(
-    gestures = mapOf(CENTER to Gesture(KeyAction.Space, KeyLabel("FR · EN"))),
-    style = KeyStyle.SPACE,
-    weight = weight,
-    slide = SlideMode.CURSOR,
-)
-
-/** Tap opens the tools panel; long-press jumps straight to Bitwarden; swipe up opens emoji. */
-val TOOLS_KEY = Key(
+/** Tap: emoji page. Swipe up: clipboard history. Long-press: settings. */
+private val EXTRA_KEY = Key(
     gestures = mapOf(
-        CENTER to icon(KeyAction.Tools, KeyIcon.TOOLS),
-        TOP to Gesture(KeyAction.Emoji, null),
+        CENTER to icon(KeyAction.Emoji, KeyIcon.EMOJI),
+        TOP to Gesture(KeyAction.Clipboard, KeyLabel(icon = KeyIcon.CLIPBOARD)),
     ),
     style = KeyStyle.CONTROL,
     weight = SIDE,
-    longPress = KeyAction.OpenBitwarden,
+    longPress = KeyAction.Settings,
 )
 
 private val SHIFT_UP = icon(KeyAction.ShiftUp, KeyIcon.SHIFT)
@@ -113,7 +84,7 @@ private val MAIN = Page(
             letter("u", tl = m("<"), t = m("["), tr = m("#"), l = m("^"), r = m("û"), bl = m("ll"), b = t("b"), br = t("qu")),
             letter("n", tl = m("ff"), t = m("̈", "¨"), tr = m("`"), l = m("mm"), r = m("ù"), bl = t("d"), b = t("m"), br = t("f")),
             letter("i", tl = m("@"), t = m("]"), tr = m(">"), l = m("+"), r = m("gh"), bl = t("c"), b = m("î"), br = m("ô")),
-            BACKSPACE_KEY,
+            BACKSPACE_FF,
         ),
         listOf(
             letter("e", tl = m("œ"), t = m("q"), tr = m("ê"), l = m("("), r = m("é"), bl = m(NNBSP, "⍽"), b = t("z"), br = m("è")),
@@ -125,9 +96,9 @@ private val MAIN = Page(
             letter("r", tl = m("·"), t = t("j"), tr = m("ch"), l = m("“"), r = m("="), bl = m("« ", "«"), b = m("!"), br = m("?")),
             letter("s", tl = m("pp"), t = m("oo"), tr = m("-"), l = m("*"), r = m(":"), bl = m(","), b = m("."), br = m(";")),
             letter("l", tl = m("’"), t = t("w"), tr = m("\""), l = m("'"), r = m("”"), bl = m("…"), b = m("_"), br = m(" »", "»")),
-            ENTER_KEY,
+            ENTER_FF,
         ),
-        listOf(spaceKey(2f), MIC_KEY, TOOLS_KEY),
+        listOf(spaceKey(2f), MIC_KEY, EXTRA_KEY),
     ),
 )
 
@@ -137,7 +108,7 @@ private val NUMERIC = Page(
             letter("7", tl = t("<"), t = t("["), tr = t("#"), l = t("^"), r = t("±"), bl = t("≤"), b = t("¬"), br = t("≥")),
             letter("8", t = t("≈"), tr = t("`"), l = t("×"), bl = t("÷"), br = t("≠")),
             letter("9", tl = t("@"), t = t("]"), tr = t(">"), l = t("+"), r = t("|"), bl = t("~"), b = t("&")),
-            BACKSPACE_KEY,
+            BACKSPACE_FF,
         ),
         listOf(
             letter("4", tl = t("\\"), t = t("²"), tr = t("³"), l = t("("), r = t("₂"), bl = t(NNBSP, "⍽"), b = t("{"), br = t("₃")),
@@ -149,9 +120,9 @@ private val NUMERIC = Page(
             letter("1", tl = t("·"), t = t("„"), l = t("“"), r = t("="), bl = t("« ", "«"), b = t("!"), br = t("?")),
             letter("2", t = t("°"), tr = t("-"), l = t("*"), r = t(":"), bl = t(","), b = t("."), br = t(";")),
             letter("3", tl = t("’"), tr = t("\""), l = t("'"), r = t("”"), bl = t("…"), b = t("_"), br = t(" »", "»")),
-            ENTER_KEY,
+            ENTER_FF,
         ),
-        listOf(letter("0"), spaceKey(1f), MIC_KEY, TOOLS_KEY),
+        listOf(letter("0"), spaceKey(1f), MIC_KEY, EXTRA_KEY),
     ),
 )
 

@@ -9,11 +9,13 @@ import androidx.compose.runtime.setValue
 import io.github.clementgre.inkey.core.ClipSnippets
 import io.github.clementgre.inkey.core.INKEY_6X4
 import io.github.clementgre.inkey.core.Layout
+import io.github.clementgre.inkey.core.PageKind
 import io.github.clementgre.inkey.core.ShiftState
 import io.github.clementgre.inkey.relay.RelayAlias
 import io.github.clementgre.inkey.settings.KeyboardPrefs
 
-enum class Panel { KEYS, TOOLS, EMOJI, CLIPBOARD }
+/** What fills the key area: the keys of the current page, or a panel. */
+enum class Panel { KEYS, EMOJI_ALL, CLIPBOARD }
 
 /** Something copied recently, offered as a "paste" chip. */
 data class ClipChip(
@@ -46,7 +48,7 @@ data class RelayBar(
 /** Everything the keyboard UI draws. Written by the service, read by Compose. */
 class KeyboardState {
     var layout: Layout by mutableStateOf(INKEY_6X4)
-    var numeric by mutableStateOf(false)
+    var page by mutableStateOf(PageKind.MAIN)
     var shift by mutableStateOf(ShiftState.OFF)
     var panel by mutableStateOf(Panel.KEYS)
     var prefs by mutableStateOf(KeyboardPrefs())
@@ -66,4 +68,15 @@ class KeyboardState {
 
     /** A short message shown in the strip, e.g. after switching the dictation language. */
     var notice by mutableStateOf<String?>(null)
+
+    /** Recently typed emoji, newest first, shown in the strip on the emoji page. */
+    var recentEmoji by mutableStateOf<List<String>>(emptyList())
+
+    /** Skin-tone choices offered in the strip after a long-press on a hand emoji. */
+    var skinTones by mutableStateOf<List<String>?>(null)
+
+    /** After Gemini Nano cleaned up a dictation: tapping "Original" puts the raw text back. */
+    var cleanup by mutableStateOf<Cleanup?>(null)
 }
+
+data class Cleanup(val original: String, val cleaned: String, val at: Long)

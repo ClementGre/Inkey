@@ -47,8 +47,6 @@ import io.github.clementgre.inkey.ime.Panel
 
 private const val ROWS = 4
 
-private data class Tool(val icon: ImageVector, val label: String, val enabled: Boolean = true, val onClick: () -> Unit)
-
 @Composable
 fun InkeyKeyboard(state: KeyboardState, service: InkeyImeService) {
     val view = LocalView.current
@@ -86,8 +84,7 @@ fun InkeyKeyboard(state: KeyboardState, service: InkeyImeService) {
         val areaHeight = rowHeight * ROWS
         when (state.panel) {
             Panel.KEYS -> KeyGrid(state, handler, rowHeight)
-            Panel.TOOLS -> ToolsPanel(service, areaHeight)
-            Panel.EMOJI -> EmojiPanel(service, areaHeight)
+            Panel.EMOJI_ALL -> EmojiPanel(service, areaHeight)
             Panel.CLIPBOARD -> ClipboardPanel(state, service, areaHeight)
         }
     }
@@ -95,7 +92,7 @@ fun InkeyKeyboard(state: KeyboardState, service: InkeyImeService) {
 
 @Composable
 internal fun KeyGrid(state: KeyboardState, handler: KeyHandler, rowHeight: Dp) {
-    val page = if (state.numeric) state.layout.numeric else state.layout.main
+    val page = state.layout.page(state.page)
     val enter = enterIcon(state.enterAction)
     Column(Modifier.fillMaxWidth().padding(start = 3.dp, end = 3.dp, bottom = 2.dp)) {
         for (row in page.rows) {
@@ -107,44 +104,9 @@ internal fun KeyGrid(state: KeyboardState, handler: KeyHandler, rowHeight: Dp) {
                         enterIcon = enter,
                         handler = handler,
                         modifier = Modifier.weight(key.weight).fillMaxHeight(),
+                        longPressMs = state.prefs.longPressMs.toLong(),
+                        minSwipeDp = state.prefs.minSwipeDp,
                     )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ToolsPanel(service: InkeyImeService, height: Dp) {
-    val tools = listOf(
-        Tool(Icons.Outlined.Shield, "Bitwarden") { service.openBitwarden() },
-        Tool(Icons.Outlined.AlternateEmail, "Relay") { service.toggleRelay() },
-        Tool(Icons.Outlined.EmojiEmotions, "Emoji") { service.perform(KeyAction.Emoji) },
-        Tool(Icons.Outlined.ContentPaste, "Clipboard") { service.state.panel = Panel.CLIPBOARD },
-        Tool(Icons.Outlined.Settings, "Settings") { service.openSettings() },
-        Tool(Icons.Outlined.KeyboardHide, "Hide") { service.hideKeyboard() },
-    )
-    Column(
-        Modifier.fillMaxWidth().height(height).padding(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        tools.chunked(3).forEach { row ->
-            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                row.forEach { tool ->
-                    Column(
-                        Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(InkeyColors.Letter)
-                            .clickable(enabled = tool.enabled, onClick = tool.onClick)
-                            .alpha(if (tool.enabled) 1f else 0.4f),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Icon(tool.icon, null, tint = InkeyColors.Text, modifier = Modifier.size(26.dp))
-                        Text(tool.label, color = InkeyColors.Hint, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
-                    }
                 }
             }
         }
@@ -159,7 +121,7 @@ private fun EmojiPanel(service: InkeyImeService, height: Dp) {
             factory = { ctx ->
                 EmojiPickerView(ContextThemeWrapper(ctx, android.R.style.Theme_Material_NoActionBar)).apply {
                     setBackgroundColor(InkeyColors.Background.toArgb())
-                    setOnEmojiPickedListener { service.commitText(it.emoji) }
+                    setOnEmojiPickedListener { service.typeEmoji(it.emoji) }
                 }
             },
         )

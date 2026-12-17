@@ -34,15 +34,26 @@ sealed interface KeyAction {
 
     data object Mic : KeyAction
     data object SwitchDictationLanguage : KeyAction
-    data object Tools : KeyAction
+
+    /** Emoji page on and off. */
     data object Emoji : KeyAction
+
+    /** The full, searchable emoji list. */
+    data object EmojiAll : KeyAction
+
+    /** Greek and maths page on and off. */
+    data object Greek : KeyAction
+    data object Clipboard : KeyAction
+
+    /** Offers [emoji] in each skin tone. */
+    data class SkinTones(val emoji: String) : KeyAction
     data object OpenBitwarden : KeyAction
     data object Settings : KeyAction
 }
 
 /** Icons are named here and drawn by the app, so the core stays free of Android. */
 enum class KeyIcon {
-    BACKSPACE, ENTER, SHIFT, CAPS_LOCK, MIC, TOOLS, EMOJI, COPY, CUT, PASTE, SELECT_ALL, UNDO, REDO, SETTINGS, BITWARDEN,
+    BACKSPACE, ENTER, SHIFT, CAPS_LOCK, MIC, EMOJI, CLIPBOARD, ABC, COPY, CUT, PASTE, SELECT_ALL, UNDO, REDO, SETTINGS, BITWARDEN,
 }
 
 data class KeyLabel(val text: String? = null, val icon: KeyIcon? = null)
@@ -73,8 +84,13 @@ data class Key(
     /** Held down, the tap action repeats (backspace). */
     val repeatable: Boolean = false,
     val slide: SlideMode = SlideMode.NONE,
+    /** Drawn small in the top-left corner when [longPress] types something (digits on letters). */
+    val longPressLabel: String? = null,
 ) {
     val center: Gesture? get() = gestures[Dir.CENTER]
+
+    /** Keys without diagonal swipes read every swipe as one of four directions, which is more forgiving. */
+    val hasDiagonals: Boolean get() = gestures.keys.any { it in DIAGONALS }
 
     /**
      * The gesture for a direction. A diagonal with nothing on it falls back to its horizontal
@@ -88,11 +104,24 @@ data class Key(
         }
 }
 
+val DIAGONALS = setOf(Dir.TOP_LEFT, Dir.TOP_RIGHT, Dir.BOTTOM_LEFT, Dir.BOTTOM_RIGHT)
+
 data class Page(val rows: List<List<Key>>)
+
+enum class PageKind { MAIN, NUMERIC, GREEK, EMOJI }
 
 data class Layout(
     val id: String,
     val name: String,
     val main: Page,
     val numeric: Page,
-)
+    val greek: Page = GREEK_PAGE,
+    val emoji: Page = EMOJI_PAGE,
+) {
+    fun page(kind: PageKind): Page = when (kind) {
+        PageKind.MAIN -> main
+        PageKind.NUMERIC -> numeric
+        PageKind.GREEK -> greek
+        PageKind.EMOJI -> emoji
+    }
+}

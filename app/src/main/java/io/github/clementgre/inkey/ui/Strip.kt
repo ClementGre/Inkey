@@ -24,10 +24,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.AlternateEmail
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.ContentPasteSearch
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Keyboard
@@ -59,6 +58,8 @@ import io.github.clementgre.inkey.ime.DictationStatus
 import io.github.clementgre.inkey.ime.KeyboardState
 import io.github.clementgre.inkey.ime.InkeyImeService
 import io.github.clementgre.inkey.ime.Panel
+import io.github.clementgre.inkey.core.PageKind
+import androidx.compose.material.icons.automirrored.outlined.Undo
 import io.github.clementgre.inkey.settings.KeyboardPrefs
 import io.github.clementgre.inkey.settings.VoiceEngine
 import kotlinx.coroutines.delay
@@ -99,6 +100,20 @@ fun Strip(state: KeyboardState, service: InkeyImeService) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     state.notice?.let { Chip(icon = null, text = it) {} }
+                    state.cleanup?.let { c ->
+                        LaunchedEffect(c) {
+                            delay(5000)
+                            if (state.cleanup == c) state.cleanup = null
+                        }
+                        Chip(Icons.AutoMirrored.Outlined.Undo, "Original") { service.restoreOriginal() }
+                    }
+                    val emojis = state.skinTones ?: if (state.page == PageKind.EMOJI) state.recentEmoji else emptyList()
+                    emojis.forEach { e ->
+                        Box(
+                            Modifier.size(38.dp).clip(CircleShape).clickable { service.typeEmoji(e) },
+                            contentAlignment = Alignment.Center,
+                        ) { Text(e, fontSize = 22.sp) }
+                    }
                     state.clip?.let { ClipChips(it, service) }
                     state.inline.forEach { chip ->
                         key(chip.view) {
@@ -112,17 +127,18 @@ fun Strip(state: KeyboardState, service: InkeyImeService) {
                         Chip(Icons.Outlined.Lock, "Open Bitwarden") { service.openBitwarden() }
                     }
                 }
-                // Always one tap away: clipboard history, Relay aliases, Bitwarden, tools.
-                StripIcon(Icons.Outlined.ContentPasteSearch, "Clipboard history", active = state.panel == Panel.CLIPBOARD) {
+                // Always one tap away: clipboard history, Relay aliases, Bitwarden.
+                if (state.panel != Panel.KEYS) {
+                    StripIcon(Icons.Outlined.Keyboard, "Keyboard", active = true) { state.panel = Panel.KEYS }
+                }
+                if (state.page == PageKind.EMOJI || state.panel == Panel.EMOJI_ALL) {
+                    StripIcon(Icons.Outlined.Settings, "Settings") { service.openSettings() }
+                }
+                StripIcon(Icons.Outlined.ContentPaste, "Clipboard history", active = state.panel == Panel.CLIPBOARD) {
                     state.panel = if (state.panel == Panel.CLIPBOARD) Panel.KEYS else Panel.CLIPBOARD
                 }
                 StripIcon(Icons.Outlined.AlternateEmail, "Firefox Relay") { service.toggleRelay() }
                 StripIcon(Icons.Outlined.Shield, "Bitwarden") { service.openBitwarden() }
-                if (state.panel == Panel.KEYS) {
-                    StripIcon(Icons.Outlined.Apps, "Tools") { state.panel = Panel.TOOLS }
-                } else {
-                    StripIcon(Icons.Outlined.Keyboard, "Keyboard", active = true) { state.panel = Panel.KEYS }
-                }
             }
         }
     }
@@ -229,7 +245,7 @@ private fun StripIcon(
     onClick: () -> Unit,
 ) {
     Box(
-        Modifier.size(40.dp).clip(CircleShape).background(if (active) InkeyColors.Chip else Color.Transparent).clickable(onClick = onClick),
+        Modifier.size(width = 38.dp, height = 40.dp).clip(CircleShape).background(if (active) InkeyColors.Chip else Color.Transparent).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, description, tint = if (active) InkeyColors.Accent else tint, modifier = Modifier.size(21.dp))

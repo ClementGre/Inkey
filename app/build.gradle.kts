@@ -106,4 +106,6 @@ dependencies {
     // On-device speech recognition (Parakeet) and unpacking its model download
     implementation(files(sherpaAar))
     implementation("org.apache.commons:commons-compress:1.28.0")
+    implementation("com.google.mlkit:genai-proofreading:1.0.0-beta1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-guava:1.10.2")
 }

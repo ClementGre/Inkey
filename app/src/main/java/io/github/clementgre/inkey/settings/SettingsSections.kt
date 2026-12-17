@@ -22,7 +22,20 @@ import android.content.ClipboardManager
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.clementgre.inkey.core.Dir
+import io.github.clementgre.inkey.core.Gesture
+import io.github.clementgre.inkey.core.INKEY_6X4
+import io.github.clementgre.inkey.core.KeyAction
+import io.github.clementgre.inkey.core.ShiftState
 import io.github.clementgre.inkey.ime.SiteBridge
+import io.github.clementgre.inkey.ui.KeyHandler
+import io.github.clementgre.inkey.ui.KeyView
+import io.github.clementgre.inkey.voice.NanoCleanup
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardReturn
+import androidx.compose.ui.Alignment
 import io.github.clementgre.inkey.relay.RelayApi
 import io.github.clementgre.inkey.relay.RelayStore
 import io.github.clementgre.inkey.ui.InkeyColors
@@ -149,5 +162,91 @@ fun FirefoxSection(enabled: Boolean, onEnabled: (Boolean) -> Unit) {
                 TextButton(onClick = { token = SiteBridge.newToken(context) }) { Text("New code") }
             }
         }
+    }
+}
+
+/** The e key, live: try the swipe sensitivity and long-press delay on it. */
+@Composable
+fun SwipeTestKey(prefs: KeyboardPrefs) {
+    val key = remember { INKEY_6X4.main.rows[1][2] }
+    var result by remember { mutableStateOf("Try the e key: tap, swipe, or hold") }
+    val handler = remember {
+        object : KeyHandler {
+            override fun onGesture(gesture: Gesture) {
+                val dir = key.gestures.entries.firstOrNull { it.value == gesture }?.key
+                val text = (gesture.action as? KeyAction.Text)?.text
+                result = "${text ?: gesture.action} · ${dir?.let(::describe) ?: "tap"}"
+            }
+            override fun onAction(action: KeyAction) {
+                result = "${(action as? KeyAction.Text)?.text ?: action} · long-press"
+            }
+            override fun onCursor(steps: Int) {}
+            override fun onPress() {}
+        }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        KeyView(
+            key = key,
+            shift = ShiftState.OFF,
+            enterIcon = Icons.AutoMirrored.Outlined.KeyboardReturn,
+            handler = handler,
+            modifier = Modifier.width(72.dp).height(prefs.keyHeightDp.dp),
+            longPressMs = prefs.longPressMs.toLong(),
+            minSwipeDp = prefs.minSwipeDp,
+        )
+        Text(result, color = InkeyColors.Text, fontSize = 14.sp)
+    }
+}
+
+private fun describe(dir: Dir) = when (dir) {
+    Dir.CENTER -> "tap"
+    Dir.TOP -> "swipe up"
+    Dir.BOTTOM -> "swipe down"
+    Dir.LEFT -> "swipe left"
+    Dir.RIGHT -> "swipe right"
+    Dir.TOP_LEFT -> "swipe up-left"
+    Dir.TOP_RIGHT -> "swipe up-right"
+    Dir.BOTTOM_LEFT -> "swipe down-left"
+    Dir.BOTTOM_RIGHT -> "swipe down-right"
+}
+
+@Composable
+fun NanoSection(enabled: Boolean, language: String, onEnabled: (Boolean) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val nano = remember { NanoCleanup(context) }
+    var status by remember { mutableStateOf<String?>(null) }
+
+    Section("Gemini Nano cleanup (beta)") {
+        Text(
+            "After a dictation, Gemini Nano fixes punctuation, grammar and spelling on the phone, in under 150 words. " +
+                "The raw text shows first; an Original chip undoes the change for 5 seconds. " +
+                "Google documents this for apps on screen, so it may be refused inside a keyboard: the strip then shows the error.",
+            color = InkeyColors.Hint,
+            fontSize = 14.sp,
+        )
+        Toggle("Clean up dictations", enabled, onEnabled)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = {
+                status = "Checking…"
+                scope.launch {
+                    status = runCatching { nano.status(language) }.getOrElse { NanoCleanup.describe(it) }
+                }
+            }) { Text("Check") }
+            TextButton(onClick = {
+                status = "Downloading…"
+                nano.download(language) { error -> status = error ?: "Downloaded" }
+            }) { Text("Download model") }
+            TextButton(onClick = {
+                status = "Running…"
+                scope.launch {
+                    val started = System.currentTimeMillis()
+                    status = runCatching { nano.clean("euh bonjour je voulais te dire que on se voit demain a midi", language) }
+                        .map { "${System.currentTimeMillis() - started} ms: $it" }
+                        .getOrElse { NanoCleanup.describe(it) }
+                }
+            }) { Text("Test") }
+        }
+        status?.let { Text(it, color = InkeyColors.Text, fontSize = 14.sp) }
     }
 }

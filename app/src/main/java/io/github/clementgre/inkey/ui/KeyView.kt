@@ -65,13 +65,16 @@ fun KeyView(
     handler: KeyHandler,
     modifier: Modifier = Modifier,
     accentOverride: Boolean = false,
+    longPressMs: Long = 200,
+    minSwipeDp: Int = 16,
 ) {
     // null = not pressed; otherwise where the finger would end the gesture right now.
     var active by remember { mutableStateOf<Dir?>(null) }
     val currentKey by rememberUpdatedState(key)
     val h by rememberUpdatedState(handler)
     val density = LocalDensity.current
-    val minSwipe = with(density) { 16.dp.toPx() }
+    val minSwipe = with(density) { minSwipeDp.dp.toPx() }
+    val holdMs by rememberUpdatedState(longPressMs)
     val slideStep = with(density) { 9.dp.toPx() }
 
     val (base, pressed) = when {
@@ -99,7 +102,7 @@ fun KeyView(
                         var slideOrigin = down.position.x
 
                         val holdJob = launch {
-                            delay(viewConfiguration.longPressTimeoutMillis)
+                            delay(holdMs)
                             if (active != Dir.CENTER || sliding) return@launch
                             val center = k.center?.action
                             if (k.repeatable && center != null) {
@@ -129,7 +132,14 @@ fun KeyView(
                             val dx = change.position.x - down.position.x
                             val dy = change.position.y - down.position.y
                             if (k.slide == SlideMode.CURSOR) {
-                                if (!sliding && kotlin.math.abs(dx) > minSwipe) {
+                                // Vertical swipes on the space bar type its no-break spaces; sideways slides move the cursor.
+                                if (!sliding && !consumedByHold && kotlin.math.abs(dy) > minSwipe && kotlin.math.abs(dy) > kotlin.math.abs(dx)) {
+                                    val d = if (dy < 0) Dir.TOP else Dir.BOTTOM
+                                    if (k.gestures[d] != null && d != active) {
+                                        active = d
+                                        holdJob.cancel()
+                                    }
+                                } else if (!sliding && kotlin.math.abs(dx) > minSwipe && active == Dir.CENTER) {
                                     sliding = true
                                     holdJob.cancel()
                                     slideOrigin = change.position.x
@@ -142,7 +152,7 @@ fun KeyView(
                                     }
                                 }
                             } else if (!consumedByHold) {
-                                val d = Gestures.direction(dx, dy, minSwipe)
+                                val d = Gestures.direction(dx, dy, minSwipe, k.hasDiagonals)
                                 if (d != active) {
                                     active = d
                                     if (d != Dir.CENTER) holdJob.cancel()
@@ -165,6 +175,11 @@ fun KeyView(
 @Composable
 private fun KeyLabels(key: Key, shift: ShiftState, enterIcon: ImageVector, active: Dir?) {
     val swiping = active != null && active != Dir.CENTER
+    key.longPressLabel?.let { digit ->
+        Box(Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 4.dp), contentAlignment = Alignment.TopStart) {
+            Text(digit, color = InkeyColors.HintMuted, fontSize = 9.sp, style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)))
+        }
+    }
     for ((dir, gesture) in key.gestures) {
         val label = gesture.label ?: continue
         val isActive = dir == active && swiping

@@ -21,12 +21,18 @@ class GesturesTest {
         assertEquals(Dir.BOTTOM_RIGHT, dir(40f, 40f))
     }
 
-    @Test fun sectorEdges() {
-        // 20° above horizontal is still RIGHT, 25° is TOP_RIGHT.
-        assertEquals(Dir.RIGHT, dir(100f, -36f))
-        assertEquals(Dir.TOP_RIGHT, dir(100f, -47f))
+    @Test fun straightDirectionsAreWider() {
+        // 25° above horizontal is still RIGHT (straight owns ±30°), 35° is TOP_RIGHT.
+        assertEquals(Dir.RIGHT, dir(100f, -46f))
+        assertEquals(Dir.TOP_RIGHT, dir(100f, -70f))
         // Slightly below horizontal on the left is still LEFT.
         assertEquals(Dir.LEFT, dir(-100f, 10f))
+        assertEquals(Dir.BOTTOM, dir(-25f, 100f))
+    }
+
+    @Test fun withoutDiagonalsEverySwipeIsStraight() {
+        assertEquals(Dir.TOP, Gestures.direction(40f, -41f, 20f, diagonals = false))
+        assertEquals(Dir.RIGHT, Gestures.direction(41f, -40f, 20f, diagonals = false))
     }
 }
 
@@ -90,8 +96,10 @@ class ClipSnippetsTest {
 }
 
 abstract class LayoutContract(private val layout: Layout) {
+    private val pages = PageKind.entries.map { layout.page(it) }
+
     @Test fun everyRowIsTheSameWidth() {
-        for (page in listOf(layout.main, layout.numeric)) {
+        for (page in pages) {
             val widths = page.rows.map { row -> row.sumOf { it.weight.toDouble() } }
             widths.forEach { assertEquals(widths.first(), it, 0.001) }
         }
@@ -105,7 +113,7 @@ abstract class LayoutContract(private val layout: Layout) {
     }
 
     @Test fun noDuplicateGesturesOnAPage() {
-        for (page in listOf(layout.main, layout.numeric)) {
+        for (page in pages) {
             val texts = page.rows.flatten().flatMap { it.gestures.values }
                 .mapNotNull { (it.action as? KeyAction.Text)?.text }
             assertEquals(texts.size, texts.toSet().size, "duplicates: ${texts.groupBy { it }.filter { it.value.size > 1 }.keys}")
@@ -125,14 +133,43 @@ class Inkey6x4Test : LayoutContract(INKEY_6X4) {
         assertEquals(6, letterRows.first().size)
     }
 
-    @Test fun accentsFollowTheirShape() {
-        fun on(center: String, dir: Dir) = INKEY_6X4.main.rows.flatten()
-            .first { (it.center?.action as? KeyAction.Text)?.text == center }.gestures[dir]?.action
-        assertEquals(KeyAction.Text("é"), on("e", Dir.TOP_RIGHT))
-        assertEquals(KeyAction.Text("è"), on("e", Dir.TOP_LEFT))
-        assertEquals(KeyAction.Text("ê"), on("e", Dir.TOP))
-        assertEquals(KeyAction.Text("à"), on("a", Dir.TOP_LEFT))
-        assertEquals(KeyAction.Text("ç"), on("c", Dir.BOTTOM))
+    private fun on(page: Page, center: String, dir: Dir) = page.rows.flatten()
+        .first { (it.center?.action as? KeyAction.Text)?.text == center }.gestures[dir]?.action
+
+    @Test fun commonAccentsAreStraight() {
+        val main = INKEY_6X4.main
+        assertEquals(KeyAction.Text("é"), on(main, "e", Dir.TOP))
+        assertEquals(KeyAction.Text("è"), on(main, "e", Dir.BOTTOM))
+        assertEquals(KeyAction.Text("à"), on(main, "a", Dir.TOP))
+        assertEquals(KeyAction.Text("ç"), on(main, "c", Dir.BOTTOM))
+        // Letters are never on a diagonal.
+        val diagonalLetters = main.rows.flatten().flatMap { k -> DIAGONALS.mapNotNull { k.gestures[it] } }
+            .mapNotNull { (it.action as? KeyAction.Text)?.text }.filter { it.length == 1 && it[0] in 'a'..'z' }
+        assertTrue(diagonalLetters.isEmpty(), "letters on diagonals: $diagonalLetters")
+    }
+
+    @Test fun digitsOnLongPress() {
+        val digits = INKEY_6X4.main.rows.take(2).flatten().mapNotNull { (it.longPress as? KeyAction.Text)?.text }
+        assertEquals(listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0"), digits)
+    }
+
+    @Test fun numbersPageFractions() {
+        val num = INKEY_6X4.numeric
+        assertEquals(KeyAction.Text("²"), on(num, "2", Dir.TOP))
+        assertEquals(KeyAction.Text("₂"), on(num, "2", Dir.BOTTOM))
+        assertEquals(KeyAction.Text("¾"), on(num, "4", Dir.RIGHT))
+        assertEquals(KeyAction.Text("⅜"), on(num, "8", Dir.BOTTOM_LEFT))
+    }
+
+    @Test fun greekMirrorsLatin() {
+        assertEquals(KeyAction.Text("β"), on(INKEY_6X4.greek, "π", Dir.RIGHT))
+        assertEquals("α", INKEY_6X4.greek.rows[1][1].center?.label?.text)
+    }
+
+    @Test fun emojiFamiliesAreDistinct() {
+        val all = EMOJI_FAMILIES.flatMap { it.gestures.values }.mapNotNull { (it.action as? KeyAction.Text)?.text }
+        assertEquals(18 * 9, all.size)
+        assertEquals(all.size, all.toSet().size)
     }
 }
 
@@ -172,4 +209,21 @@ class AppSiteTest {
         assertEquals("github", AppSite.fromHost("github.com"))
         assertEquals("localhost", AppSite.fromHost("localhost"))
     }
+}
+
+class FrenchSpacingTest {
+    @Test fun narrowSpaceBeforeQuestionMark() = assertEquals(FrenchSpacing.Edit(0, "$NNBSP?"), FrenchSpacing.edit("Ça va", "?"))
+
+    @Test fun replacesTypedSpace() = assertEquals(FrenchSpacing.Edit(1, "$NBSP:"), FrenchSpacing.edit("Note ", ":"))
+
+    @Test fun leavesTimesAndLinksAlone() {
+        assertEquals(null, FrenchSpacing.edit("12", ":"))
+        assertEquals(null, FrenchSpacing.edit("https", ":"))
+        assertEquals(null, FrenchSpacing.edit("example.com/page", "?"))
+        assertEquals(null, FrenchSpacing.edit("Bonjour", ","))
+    }
+}
+
+class SkinToneTest {
+    @Test fun toneAfterBase() = assertEquals("✌\uD83C\uDFFD", withSkinTones("✌️")[2])
 }

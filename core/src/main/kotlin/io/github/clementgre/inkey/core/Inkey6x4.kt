@@ -1,34 +1,18 @@
 package io.github.clementgre.inkey.core
 
-import io.github.clementgre.inkey.core.Dir.BOTTOM
-import io.github.clementgre.inkey.core.Dir.BOTTOM_LEFT
-import io.github.clementgre.inkey.core.Dir.BOTTOM_RIGHT
-import io.github.clementgre.inkey.core.Dir.CENTER
-import io.github.clementgre.inkey.core.Dir.LEFT
-import io.github.clementgre.inkey.core.Dir.RIGHT
-import io.github.clementgre.inkey.core.Dir.TOP
-import io.github.clementgre.inkey.core.Dir.TOP_LEFT
-import io.github.clementgre.inkey.core.Dir.TOP_RIGHT
-
 /*
  * "Inkey 6×4": our own French + English layout, inspired by Thumb-Key's French layouts.
  *
  * - 15 letter keys (5 columns × 3 rows) hold the 15 most frequent letters of French and English
  *   combined: e a s i t n r o u l d c m p h. The most frequent sit in the middle row.
- * - The 11 rarer letters (g b f v q j x y z k w) are swipes in a straight direction (left, right,
- *   down), each next to a letter it often goes with: q beside u, b beside p, z beside s...
- * - Accents follow the shape of the accent, on every vowel:
- *       ↖ grave (è à ù)   ↑ circumflex (ê â û î ô)   ↗ acute (é)   ↓ diaeresis (ë ü ï) / cedilla (ç)
- * - The apostrophe and hyphen, very common in French (l'été, peut-être), are on the e key.
- * - Symbols fill the remaining diagonals, dimmed so letters stand out.
- * - A sixth, narrower column holds backspace, shift and enter; the bottom row has
- *   comma, space, period, mic (on the right, for the thumb) and the 123 key. Comma and period carry the rest of the
- *   punctuation (? ! ; : … " ( ) « » /).
+ * - The 11 rarer letters are straight swipes on a key they often go with: q beside u, b beside p...
+ * - Every letter and every common accent is a straight swipe; diagonals only hold rare characters
+ *   (ê ë on e, ° on o). é, the most used French accent, is a swipe up on e.
+ * - Digits are a long-press on the top two rows: u 1 … c 5, n 6 … t 0.
+ * - Common symbols are straight swipes on the bottom-row letters; the rest are on the numbers page.
+ * - A narrower side column holds backspace, shift (long-press: Greek page) and enter; the bottom row
+ *   has comma, space, period, mic and the 123 key. Comma and period carry the punctuation.
  */
-
-private fun t(s: String, display: String = s) = Gesture(KeyAction.Text(s), KeyLabel(display))
-
-private fun m(s: String, display: String = s) = Gesture(KeyAction.Text(s), KeyLabel(display), muted = true)
 
 private fun letter(
     center: String,
@@ -40,134 +24,114 @@ private fun letter(
     bl: Gesture? = null,
     b: Gesture? = null,
     br: Gesture? = null,
-    style: KeyStyle = KeyStyle.LETTER,
-): Key {
-    val map = linkedMapOf(CENTER to t(center))
-    listOf(TOP_LEFT to tl, TOP to t, TOP_RIGHT to tr, LEFT to l, RIGHT to r, BOTTOM_LEFT to bl, BOTTOM to b, BOTTOM_RIGHT to br)
-        .forEach { (d, g) -> if (g != null) map[d] = g }
-    return Key(map, style = style)
-}
+    digit: String? = null,
+) = keyOf(
+    txt(center), tl, t, tr, l, r, bl, b, br,
+    longPress = digit?.let { KeyAction.Text(it) },
+    longPressLabel = digit,
+)
 
-private fun icon(action: KeyAction, icon: KeyIcon) = Gesture(action, KeyLabel(icon = icon))
-
-private const val SIDE6 = 0.8f
-
-private val BACKSPACE6 = BACKSPACE_KEY.copy(weight = SIDE6)
-private val ENTER6 = ENTER_KEY.copy(weight = SIDE6)
-
-/** Tap: shift once, tap again: caps lock, third tap: off. Swipe down: off. */
-private val SHIFT6 = Key(
-    gestures = mapOf(
-        CENTER to icon(KeyAction.ShiftCycle, KeyIcon.SHIFT),
-        BOTTOM to Gesture(KeyAction.ShiftOff, null),
-    ),
+internal val COMMA6 = keyOf(
+    txt(","), t = sym("?"), tr = sym("!"), l = sym(";"), r = sym(":"), b = sym("…"), bl = sym("–"), br = sym("—"),
     style = KeyStyle.CONTROL,
-    weight = SIDE6,
 )
 
-/** Tap switches letters/numbers; swipes are the edit actions (select all, copy, cut, paste, undo, redo). */
-private fun pageKey6(label: String) = Key(
-    gestures = mapOf(
-        CENTER to Gesture(KeyAction.ToggleNumeric, KeyLabel(label)),
-        TOP_LEFT to Gesture(KeyAction.SelectAll, null),
-        TOP to Gesture(KeyAction.Copy, KeyLabel(icon = KeyIcon.COPY)),
-        TOP_RIGHT to Gesture(KeyAction.Cut, null),
-        BOTTOM to Gesture(KeyAction.Paste, KeyLabel(icon = KeyIcon.PASTE)),
-        RIGHT to Gesture(KeyAction.Undo, null),
-        BOTTOM_RIGHT to Gesture(KeyAction.Redo, null),
-    ),
-    style = KeyStyle.CONTROL,
-    weight = SIDE6,
-)
-
-private val SPACE6 = Key(
-    gestures = mapOf(CENTER to Gesture(KeyAction.Space, KeyLabel("FR · EN"))),
-    style = KeyStyle.SPACE,
-    weight = 2f,
-    slide = SlideMode.CURSOR,
-)
-
-private val COMMA = letter(",", t = m("?"), tr = m("!"), l = m(";"), r = m(":"), b = m("…"), style = KeyStyle.CONTROL)
-private val PERIOD = letter(
-    ".",
-    t = m("\""),
-    tl = m("("),
-    tr = m(")"),
-    l = m("«\u00A0", "«"),
-    r = m("\u00A0»", "»"),
-    b = m("/"),
+private val PERIOD6 = keyOf(
+    txt("."),
+    t = sym("\""),
+    tl = sym("("),
+    tr = sym(")"),
+    l = sym("«$NBSP", "«"),
+    r = sym("$NBSP»", "»"),
+    b = sym("/"),
+    bl = sym("“"),
+    br = sym("”"),
     style = KeyStyle.CONTROL,
 )
 
 private val MAIN6 = Page(
     listOf(
         listOf(
-            // u: ù ↖, û ↑, ü ↓; q on the left (qu).
-            letter("u", tl = t("ù"), t = t("û"), b = t("ü"), l = t("q"), tr = m("@"), bl = m("#"), br = m("&")),
-            // o: ô ↑, œ ↓; w on the left.
-            letter("o", t = t("ô"), b = t("œ"), l = t("w"), tl = m("["), tr = m("]"), bl = m("{"), br = m("}")),
-            letter("l", r = t("k"), tl = m("*"), t = m("\\"), tr = m("|"), bl = m("<"), br = m(">")),
-            letter("d", b = t("g"), tl = m("~"), t = m("^"), tr = m("`"), l = m("_"), r = m("=")),
-            // c: ç ↓ (the cedilla sits below the c); x on the left.
-            letter("c", b = t("ç"), l = t("x"), tl = m("€"), t = m("$"), tr = m("%"), bl = m("£"), br = m("+")),
+            letter("u", t = txt("ù"), b = txt("ü"), l = txt("q"), r = txt("û"), digit = "1"),
+            letter("o", t = txt("ô"), b = txt("œ"), l = txt("w"), r = txt("ö"), tr = sym("°"), digit = "2"),
+            letter("l", r = txt("k"), digit = "3"),
+            letter("d", b = txt("g"), digit = "4"),
+            letter("c", b = txt("ç"), l = txt("x"), digit = "5"),
             BACKSPACE6,
         ),
         listOf(
-            letter("n", l = t("v"), tl = m("°"), t = m("²"), tr = m("³"), bl = m("§"), br = m("×")),
-            // a: à ↖, â ↑, æ ↓.
-            letter("a", tl = t("à"), t = t("â"), b = t("æ"), l = m("·"), r = m("’")),
-            // e: è ↖, ê ↑, é ↗, ë ↓; apostrophe → and hyphen ←.
-            letter("e", tl = t("è"), t = t("ê"), tr = t("é"), b = t("ë"), r = t("'"), l = t("-")),
-            letter("s", b = t("z"), tl = m("“"), tr = m("”")),
-            letter("t", b = t("j"), tl = m("—"), tr = m("–")),
+            letter("n", l = txt("v"), digit = "6"),
+            letter("a", t = txt("à"), b = txt("æ"), l = txt("â"), digit = "7"),
+            // é ↑ and è ↓ (the two common ones), hyphen ← and apostrophe →; the rare ê and ë on diagonals.
+            letter("e", t = txt("é"), b = txt("è"), l = txt("-"), r = txt("'"), tr = txt("ê"), br = txt("ë"), digit = "8"),
+            letter("s", b = txt("z"), digit = "9"),
+            letter("t", b = txt("j"), digit = "0"),
             SHIFT6,
         ),
         listOf(
-            letter("p", r = t("b")),
-            // i: î ↑, ï ↓; y on the left.
-            letter("i", t = t("î"), b = t("ï"), l = t("y")),
-            letter("r", l = t("f")),
-            letter("h"),
-            letter("m", tl = m("µ"), tr = m("‰")),
+            letter("p", r = txt("b"), t = sym("€"), b = sym("$"), l = sym("£")),
+            letter("i", t = txt("î"), b = txt("ï"), l = txt("y")),
+            letter("r", l = txt("f"), t = sym("+"), b = sym("="), r = sym("*")),
+            letter("h", t = sym("@"), b = sym("#"), l = sym("&"), r = sym("%")),
+            letter("m", t = sym("µ"), r = sym("‰"), b = sym("§")),
             ENTER6,
         ),
-        listOf(COMMA, SPACE6, PERIOD, MIC_KEY, pageKey6("123")),
+        listOf(COMMA6, SPACE6, PERIOD6, MIC_KEY, pageKey6("123")),
     ),
 )
 
-private fun digit(d: String, vararg swipes: Pair<Dir, String>): Key {
-    val map = linkedMapOf(CENTER to t(d))
-    swipes.forEach { (dir, s) -> map[dir] = m(s) }
-    return Key(map)
-}
+/** A digit: ↑ superscript, ↓ subscript, ← 1/d, → (d−1)/d; diagonals hold symbols and extra fractions. */
+private fun digit(
+    d: String,
+    sup: String,
+    sub: String,
+    l: String? = null,
+    r: String? = null,
+    tl: String? = null,
+    tr: String? = null,
+    bl: String? = null,
+    br: String? = null,
+) = keyOf(
+    txt(d),
+    t = sym(sup), b = sym(sub),
+    l = l?.let(::sym), r = r?.let(::sym),
+    tl = tl?.let(::sym), tr = tr?.let(::sym), bl = bl?.let(::sym), br = br?.let(::sym),
+)
+
+private val PERIOD_NUM = keyOf(
+    txt("."), t = sym("\""), l = sym("«$NBSP", "«"), r = sym("$NBSP»", "»"), b = sym("/"),
+    style = KeyStyle.CONTROL,
+)
+
+internal val GREEK_KEY = Key(mapOf(Dir.CENTER to Gesture(KeyAction.Greek, KeyLabel("αβ"))), style = KeyStyle.CONTROL)
 
 private val NUMERIC6 = Page(
     listOf(
         listOf(
-            digit("1", TOP_RIGHT to "¹"),
-            digit("2", TOP_RIGHT to "²"),
-            digit("3", TOP_RIGHT to "³"),
-            digit("4", TOP_RIGHT to "¼"),
-            digit("5", TOP_RIGHT to "½"),
+            digit("1", "¹", "₁", tl = "@", tr = "#"),
+            digit("2", "²", "₂", l = "½", tl = "&", tr = "%"),
+            digit("3", "³", "₃", l = "⅓", r = "⅔", tl = "€", tr = "$"),
+            digit("4", "⁴", "₄", l = "¼", r = "¾", tl = "£", tr = "¥"),
+            digit("5", "⁵", "₅", l = "⅕", r = "⅘", bl = "⅖", br = "⅗", tl = "`", tr = "§"),
             BACKSPACE6,
         ),
         listOf(
-            digit("6", TOP_RIGHT to "¾"),
-            digit("7"),
-            digit("8", TOP_RIGHT to "∞"),
-            digit("9"),
-            digit("0", TOP_RIGHT to "°"),
+            digit("6", "⁶", "₆", l = "⅙", r = "⅚", tl = "*"),
+            digit("7", "⁷", "₇", l = "⅐", tl = "\\", tr = "|"),
+            digit("8", "⁸", "₈", l = "⅛", r = "⅞", bl = "⅜", br = "⅝", tl = "∞"),
+            digit("9", "⁹", "₉", l = "⅑", tl = "^", tr = "~"),
+            digit("0", "⁰", "₀", l = "⅒", tl = "°", tr = "‰"),
             SHIFT6,
         ),
         listOf(
-            letter("+", t = t("×"), l = t("-"), r = t("÷"), b = t("="), tl = t("±"), tr = t("≠"), bl = t("≤"), br = t("≥")),
-            letter("*", l = t("\\"), r = t("|"), b = t("_"), tl = t("<"), tr = t(">"), t = t("^")),
-            letter("[", r = t("]"), b = t("{"), br = t("}"), t = t("~")),
-            letter("€", l = t("$"), r = t("£"), t = t("%"), b = t("¥"), tr = t("‰")),
-            letter("@", l = t("#"), r = t("&"), t = t("`"), b = t("§")),
+            keyOf(txt("+"), t = sym("⁺"), b = sym("₊"), l = sym("×"), r = sym("÷"), tl = sym("±")),
+            keyOf(txt("-"), t = sym("⁻"), b = sym("₋"), l = sym("_"), r = sym("−")),
+            keyOf(txt("="), t = sym("⁼"), b = sym("₌"), l = sym("≤"), r = sym("≥"), tl = sym("≈"), tr = sym("≠")),
+            keyOf(txt("("), t = sym("⁽"), b = sym("₍"), l = sym("["), r = sym("{"), tl = sym("<")),
+            keyOf(txt(")"), t = sym("⁾"), b = sym("₎"), l = sym("]"), r = sym("}"), tr = sym(">")),
             ENTER6,
         ),
-        listOf(COMMA, SPACE6, PERIOD, MIC_KEY, pageKey6("abc")),
+        listOf(COMMA6, spaceBar(1f), GREEK_KEY, PERIOD_NUM, MIC_KEY, pageKey6("abc")),
     ),
 )
 

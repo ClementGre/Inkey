@@ -1,28 +1,41 @@
 package io.github.clementgre.inkey.core
 
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.hypot
 
 object Gestures {
     /**
-     * Which of the eight directions a finger moved in, or [Dir.CENTER] if it moved less than
-     * [minDistance]. Screen coordinates: y grows downwards. Each direction owns a 45° sector.
+     * Which direction a finger moved in, or [Dir.CENTER] if it moved less than [minDistance].
+     * Screen coordinates: y grows downwards.
+     *
+     * With [diagonals], straight directions own 60° each and diagonals only 30°, so a sloppy
+     * straight swipe still reads as straight. Without, every swipe snaps to one of four directions.
      */
-    fun direction(dx: Float, dy: Float, minDistance: Float): Dir {
+    fun direction(dx: Float, dy: Float, minDistance: Float, diagonals: Boolean = true): Dir {
         if (hypot(dx, dy) < minDistance) return Dir.CENTER
         // Angle in degrees, 0 = right, counter-clockwise, with y flipped to point up.
         val deg = Math.toDegrees(atan2(-dy.toDouble(), dx.toDouble())).let { if (it < 0) it + 360 else it }
-        return when (((deg + 22.5) / 45).toInt() % 8) {
-            0 -> Dir.RIGHT
-            1 -> Dir.TOP_RIGHT
-            2 -> Dir.TOP
-            3 -> Dir.TOP_LEFT
-            4 -> Dir.LEFT
-            5 -> Dir.BOTTOM_LEFT
-            6 -> Dir.BOTTOM
+        val straight = ((deg + 45) / 90).toInt() % 4 // 0 right, 1 top, 2 left, 3 bottom
+        val offAxis = abs(deg - straight * 90.0).let { if (it > 180) 360 - it else it }
+        if (!diagonals || offAxis <= STRAIGHT_HALF_ANGLE) {
+            return when (straight) {
+                0 -> Dir.RIGHT
+                1 -> Dir.TOP
+                2 -> Dir.LEFT
+                else -> Dir.BOTTOM
+            }
+        }
+        return when ((deg / 90).toInt() % 4) {
+            0 -> Dir.TOP_RIGHT
+            1 -> Dir.TOP_LEFT
+            2 -> Dir.BOTTOM_LEFT
             else -> Dir.BOTTOM_RIGHT
         }
     }
+
+    /** Half of a straight direction's sector: 30° on each side of the axis. */
+    const val STRAIGHT_HALF_ANGLE = 30.0
 }
 
 enum class ShiftState {

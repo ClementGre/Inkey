@@ -10,7 +10,8 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardTab
 import androidx.compose.material.icons.automirrored.outlined.Redo
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.automirrored.outlined.Undo
-import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.ContentPasteSearch
+import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -50,7 +51,8 @@ fun KeyIcon.vector(): ImageVector = when (this) {
     KeyIcon.SHIFT -> Icons.Outlined.ArrowUpward
     KeyIcon.CAPS_LOCK -> Icons.Outlined.KeyboardCapslock
     KeyIcon.MIC -> Icons.Outlined.Mic
-    KeyIcon.TOOLS -> Icons.Outlined.Apps
+    KeyIcon.CLIPBOARD -> Icons.Outlined.ContentPasteSearch
+    KeyIcon.ABC -> Icons.Outlined.Keyboard
     KeyIcon.EMOJI -> Icons.Outlined.EmojiEmotions
     KeyIcon.COPY -> Icons.Outlined.ContentCopy
     KeyIcon.CUT -> Icons.Outlined.ContentCut

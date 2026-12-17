@@ -53,6 +53,10 @@ import io.github.clementgre.inkey.core.Gesture
 import io.github.clementgre.inkey.core.KeyAction
 import io.github.clementgre.inkey.core.ShiftState
 import io.github.clementgre.inkey.core.AppSite
+import io.github.clementgre.inkey.core.FrenchSpacing
+import io.github.clementgre.inkey.core.PageKind
+import io.github.clementgre.inkey.core.withSkinTones
+import io.github.clementgre.inkey.voice.NanoCleanup
 import io.github.clementgre.inkey.core.Shortcuts
 import io.github.clementgre.inkey.core.TextOps
 import io.github.clementgre.inkey.core.layoutById
@@ -98,6 +102,10 @@ class InkeyImeService :
     private var afterDictation: KeyAction? = null
     private var dictationPrefix = ""
     private var dictationCapitalize = false
+
+    /** What French spacing just typed (space + punctuation), so one backspace can undo the space. */
+    private var autoSpaced: String? = null
+    private val nano by lazy { NanoCleanup(this) }
     private var lastSpaceAt = 0L
     private var dismissedClipAt = 0L
 
@@ -123,6 +131,7 @@ class InkeyImeService :
         history = ClipboardHistory(this)
         state.clipHistory = history.items
         relayStore = RelayStore(this)
+        state.recentEmoji = emojiPrefs.getString("recent", null)?.split('\n')?.filter { it.isNotEmpty() }.orEmpty()
         if (state.prefs.firefoxBridge) siteBridge.start()
     }
 
@@ -132,6 +141,7 @@ class InkeyImeService :
         Prefs.of(this).unregisterOnSharedPreferenceChangeListener(prefsListener)
         dictation?.release()
         if (state.prefs.voiceEngine == VoiceEngine.PARAKEET) parakeet.release()
+        nano.close()
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         viewModelStore.clear()
         super.onDestroy()
@@ -175,8 +185,11 @@ class InkeyImeService :
         state.layout = layoutById(state.prefs.layoutId)
         state.panel = Panel.KEYS
         val cls = info.inputType and InputType.TYPE_MASK_CLASS
-        state.numeric = cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE ||
+        val numeric = cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE ||
             cls == InputType.TYPE_CLASS_DATETIME
+        state.page = if (numeric) PageKind.NUMERIC else PageKind.MAIN
+        state.skinTones = null
+        autoSpaced = null
         state.isPasswordField = isPassword(info)
         state.enterAction = enterActionOf(info)
         if (state.shift == ShiftState.LOCKED) state.shift = ShiftState.OFF
@@ -219,14 +232,13 @@ class InkeyImeService :
             return
         }
         if (state.relay != null && relayKey(action)) return
+        if (action != KeyAction.Backspace) autoSpaced = null
         val ic = currentInputConnection
         when (action) {
-            is KeyAction.Text -> {
-                ic?.commitText(state.shift.apply(action.text), 1)
-                state.shift = state.shift.afterTyping()
-            }
+            is KeyAction.Text -> typeText(action.text)
             KeyAction.Space -> typeSpace()
             KeyAction.Backspace -> {
+                if (undoAutoSpacing()) return
                 val selected = ic?.getSelectedText(0)
                 if (!selected.isNullOrEmpty()) ic.commitText("", 1) else sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
             }
@@ -237,7 +249,7 @@ class InkeyImeService :
             KeyAction.ShiftUp -> state.shift = state.shift.up()
             KeyAction.ShiftOff -> state.shift = ShiftState.OFF
             KeyAction.ShiftCycle -> state.shift = state.shift.cycle()
-            KeyAction.ToggleNumeric -> state.numeric = !state.numeric
+            KeyAction.ToggleNumeric -> showPage(if (state.page == PageKind.MAIN) PageKind.NUMERIC else PageKind.MAIN)
             KeyAction.CursorLeft -> moveCursor(-1)
             KeyAction.CursorRight -> moveCursor(1)
             KeyAction.SelectAll -> ic?.performContextMenuAction(android.R.id.selectAll)
@@ -248,8 +260,11 @@ class InkeyImeService :
             KeyAction.Redo -> sendCtrl(KeyEvent.KEYCODE_Z, shift = true)
             KeyAction.Mic -> toggleDictation()
             KeyAction.SwitchDictationLanguage -> switchDictationLanguage()
-            KeyAction.Tools -> state.panel = if (state.panel == Panel.TOOLS) Panel.KEYS else Panel.TOOLS
-            KeyAction.Emoji -> state.panel = if (state.panel == Panel.EMOJI) Panel.KEYS else Panel.EMOJI
+            KeyAction.Emoji -> showPage(if (state.page == PageKind.EMOJI) PageKind.MAIN else PageKind.EMOJI)
+            KeyAction.EmojiAll -> state.panel = Panel.EMOJI_ALL
+            KeyAction.Greek -> showPage(if (state.page == PageKind.GREEK) PageKind.MAIN else PageKind.GREEK)
+            KeyAction.Clipboard -> state.panel = if (state.panel == Panel.CLIPBOARD) Panel.KEYS else Panel.CLIPBOARD
+            is KeyAction.SkinTones -> state.skinTones = withSkinTones(action.emoji)
             KeyAction.OpenBitwarden -> openBitwarden()
             KeyAction.Settings -> openSettings()
         }
@@ -257,6 +272,60 @@ class InkeyImeService :
 
     fun commitText(text: String) {
         currentInputConnection?.commitText(text, 1)
+    }
+
+    private fun showPage(page: PageKind) {
+        state.page = page
+        state.panel = Panel.KEYS
+        state.skinTones = null
+    }
+
+    /** Types a key's text: shift applied, French spacing added, emoji remembered. */
+    private fun typeText(raw: String) {
+        val ic = currentInputConnection ?: return
+        val text = state.shift.apply(raw)
+        state.shift = state.shift.afterTyping()
+        if (state.page == PageKind.EMOJI || state.panel == Panel.EMOJI_ALL) rememberEmoji(raw)
+        val edit = if (state.prefs.frenchSpacing) FrenchSpacing.edit(ic.getTextBeforeCursor(64, 0)?.toString().orEmpty(), text) else null
+        if (edit == null) {
+            ic.commitText(text, 1)
+            return
+        }
+        ic.beginBatchEdit()
+        if (edit.delete > 0) ic.deleteSurroundingText(edit.delete, 0)
+        ic.commitText(edit.text, 1)
+        ic.endBatchEdit()
+        autoSpaced = edit.text
+    }
+
+    /** Backspace right after an automatic French space takes the space out, keeping the punctuation. */
+    private fun undoAutoSpacing(): Boolean {
+        val spaced = autoSpaced ?: return false
+        autoSpaced = null
+        val ic = currentInputConnection ?: return false
+        if (ic.getTextBeforeCursor(spaced.length, 0)?.toString() != spaced) return false
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(spaced.length, 0)
+        ic.commitText(spaced.drop(1), 1)
+        ic.endBatchEdit()
+        return true
+    }
+
+    // ---------------------------------------------------------------- emoji
+
+    private val emojiPrefs by lazy { getSharedPreferences("inkey_emoji", MODE_PRIVATE) }
+
+    private fun rememberEmoji(emoji: String) {
+        val recent = (listOf(emoji) + state.recentEmoji.filter { it != emoji }).take(RECENT_EMOJI)
+        state.recentEmoji = recent
+        emojiPrefs.edit().putString("recent", recent.joinToString("\n")).apply()
+    }
+
+    /** Types an emoji picked from the strip (recents or skin tones). */
+    fun typeEmoji(emoji: String) {
+        commitText(emoji)
+        rememberEmoji(emoji)
+        state.skinTones = null
     }
 
     /** Moves the cursor by [steps] characters (negative = left), from sliding on the space bar. */
@@ -630,6 +699,55 @@ class InkeyImeService :
         dictation = null
         state.dictation = DictationStatus.Idle
         runAfterDictation()
+        if (text.isNotBlank() && state.prefs.nanoCleanup) cleanUp(text)
+    }
+
+    /**
+     * Second pass with Gemini Nano: the raw text is already in the field; if it's still right
+     * before the cursor when the cleaned version arrives, swap it, and offer "Original" to undo.
+     */
+    private fun cleanUp(text: String) {
+        val body = text.trimStart()
+        if (body.split(Regex("\\s+")).size > NanoCleanup.MAX_WORDS) return
+        val prefix = text.dropLast(body.length)
+        state.notice = "Cleaning up…"
+        lifecycleScope.launch {
+            val started = SystemClock.elapsedRealtime()
+            val result = runCatching { nano.clean(body, state.prefs.dictationLanguage) }
+            val ms = SystemClock.elapsedRealtime() - started
+            result.onFailure {
+                state.notice = NanoCleanup.describe(it)
+                return@launch
+            }
+            val cleaned = prefix + result.getOrThrow().trim()
+            if (cleaned == text) {
+                state.notice = "Nothing to fix (${ms} ms)"
+                return@launch
+            }
+            val ic = currentInputConnection ?: return@launch
+            if (ic.getTextBeforeCursor(text.length, 0)?.toString() != text) {
+                state.notice = "Text changed meanwhile, cleanup skipped"
+                return@launch
+            }
+            ic.beginBatchEdit()
+            ic.deleteSurroundingText(text.length, 0)
+            ic.commitText(cleaned, 1)
+            ic.endBatchEdit()
+            state.notice = null
+            state.cleanup = Cleanup(original = text, cleaned = cleaned, at = System.currentTimeMillis())
+        }
+    }
+
+    /** Puts the raw dictation back in place of the cleaned-up one. */
+    fun restoreOriginal() {
+        val c = state.cleanup ?: return
+        state.cleanup = null
+        val ic = currentInputConnection ?: return
+        if (ic.getTextBeforeCursor(c.cleaned.length, 0)?.toString() != c.cleaned) return
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(c.cleaned.length, 0)
+        ic.commitText(c.original, 1)
+        ic.endBatchEdit()
     }
 
     private fun runAfterDictation() {
@@ -664,6 +782,7 @@ class InkeyImeService :
     }
 
     companion object {
+        const val RECENT_EMOJI = 8
         const val CHIP_HEIGHT_DP = 34
         const val CLIP_CHIP_MS = 60_000L
         val BITWARDEN_PACKAGES = listOf("com.x8bit.bitwarden", "com.x8bit.bitwarden.beta")

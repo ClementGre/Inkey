@@ -10,14 +10,17 @@ without tiny keys.
 
 - 15 letter keys (5 × 3) hold the 15 most frequent letters of French and English combined:
   `e a s i t n r o u l d c m p h`.
-- The 11 rarer letters are straight swipes next to a letter they often go with:
-  `q` ← u, `w` ← o, `k` → l, `g` ↓ d, `x` ← c, `v` ← n, `z` ↓ s, `j` ↓ t, `b` → p, `y` ← i, `f` ← r.
-- Accents follow their shape on every vowel: ↖ grave (è à ù), ↑ circumflex (ê â û î ô),
-  ↗ acute (é), ↓ diaeresis (ë ü ï) and cedilla (ç).
-- Apostrophe → and hyphen ← on `e`. Comma and period carry the rest of the punctuation.
-- Side column: backspace (swipe ← deletes a word), shift (tap again for caps lock), enter.
-- Bottom row: comma, space (slide to move the cursor), period, dictation, `123`
-  (swipe ↑ copy, ↓ paste; other swipes: select all, cut, undo, redo).
+- Every letter and every common accent is a straight swipe; diagonals only hold rare characters.
+  Straight swipes get 60° each and diagonals 30°; a key with no diagonals reads every swipe as straight.
+- Rare letters: `q` ← u, `w` ← o, `k` → l, `g` ↓ d, `x` ← c, `v` ← n, `z` ↓ s, `j` ↓ t, `b` → p, `y` ← i, `f` ← r.
+- Accents: `é` ↑ and `è` ↓ on e (`ê` ↗, `ë` ↘), `à` ↑ `â` ← `æ` ↓ on a, `ù` ↑ `û` → `ü` ↓ on u,
+  `ô` ↑ `ö` → `œ` ↓ on o, `î` ↑ `ï` ↓ on i, `ç` ↓ on c. Hyphen ← and apostrophe → on e.
+- Digits: long-press the top two rows (u 1 … c 5, n 6 … t 0). The delay is a setting (200 ms by default).
+- Space bar: slide to move the cursor, swipe ↑ for a no-break space, ↓ for a narrow no-break space.
+- 123 key: tap for numbers, ↑ copy, ↓ paste, ← emoji, → clipboard history, long-press for settings.
+- Numbers page: on every digit ↑ superscript, ↓ subscript, ← and → fractions. αβ opens the Greek page.
+- Greek and maths page (also long-press shift): Greek letters where their Latin twin is.
+- Emoji page: 18 families, each emoji's variants on its swipes; long-press a hand for skin tones.
 
 Thumb-Key's *Français FrappeFluide (fr+en)* layout is also included and can be picked in settings.
 
@@ -25,7 +28,7 @@ Thumb-Key's *Français FrappeFluide (fr+en)* layout is also included and can be 
 
 - True-black theme with rounded keys. Bottom space is auto-detected above the navigation
   buttons (falls back to ¾ of a row), or set by hand in settings.
-- Top bar, always one tap away: clipboard history, Firefox Relay, Bitwarden, tools.
+- Top bar, always one tap away: clipboard history, Firefox Relay, Bitwarden.
 - Suggestion strip: paste chip for what you just copied (passwords masked, one-time codes,
   links, emails and phone numbers offered on their own) and Bitwarden suggestions through
   Android's inline autofill.
@@ -38,6 +41,7 @@ Thumb-Key's *Français FrappeFluide (fr+en)* layout is also included and can be 
   - Android: the system's on-device recogniser (the same one Samsung's keyboard uses), near instant.
   - Parakeet TDT 0.6B v3 (via sherpa-onnx): downloaded once (about 490 MB), fully offline,
     more accurate and handles French and English in one sentence; takes a moment after you stop.
+- Optional French spacing (no-break spaces before : ; ! ?) and Gemini Nano cleanup of dictations (beta).
 - Backspace repeats in two speeds. Emoji panel, haptics, auto-capitalisation, double space → period.
 - Internet is used only for Firefox Relay and the one-time model download.
 

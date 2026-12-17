@@ -127,3 +127,26 @@ object ClipSnippets {
         return found.filter { it.text != trimmed }
     }
 }
+
+/** French typography: a no-break space before : and a narrow one before ; ! ? */
+object FrenchSpacing {
+    /** Replace the last [delete] characters before the cursor with [text]. */
+    data class Edit(val delete: Int, val text: String)
+
+    private val schemes = setOf("http", "https", "mailto", "ftp", "file", "tel", "sms")
+
+    /** How to type [typed] after [before] with French spacing, or null to type it as is. */
+    fun edit(before: String, typed: String): Edit? {
+        val space = when (typed) {
+            ";", "!", "?" -> NNBSP
+            ":" -> NBSP
+            else -> return null
+        }
+        val trimmed = before.removeSuffix(" ")
+        val word = trimmed.takeLastWhile { !it.isWhitespace() }
+        // Links, addresses and schemes keep their punctuation tight: https:, example.com/?q
+        if (word.lowercase() in schemes || word.any { it == '/' || it == '.' || it == '@' }) return null
+        if (trimmed.lastOrNull()?.isLetter() != true) return null
+        return Edit(before.length - trimmed.length, space + typed)
+    }
+}

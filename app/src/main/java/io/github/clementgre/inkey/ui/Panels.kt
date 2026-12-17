@@ -24,6 +24,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AlternateEmail
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.CircularProgressIndicator
@@ -49,6 +50,7 @@ fun ClipboardPanel(state: KeyboardState, service: InkeyImeService, height: Dp) {
     Column(Modifier.fillMaxWidth().height(height).padding(horizontal = 6.dp)) {
         Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Clipboard", color = InkeyColors.Hint, fontSize = 13.sp, modifier = Modifier.weight(1f).padding(start = 6.dp))
+            SmallIcon(Icons.Outlined.Settings, "Settings") { service.openSettings() }
             SmallIcon(Icons.Outlined.DeleteSweep, "Clear unpinned") { service.clearHistory() }
             SmallIcon(Icons.Outlined.Close, "Close") { state.panel = Panel.KEYS }
         }

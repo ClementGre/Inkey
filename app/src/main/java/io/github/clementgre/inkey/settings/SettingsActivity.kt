@@ -197,6 +197,20 @@ private fun SettingsScreen(
             Toggle("Capitalise sentences", prefs.autoCapitalize) { update(prefs.copy(autoCapitalize = it)) }
             Toggle("Double space types a period", prefs.doubleSpacePeriod) { update(prefs.copy(doubleSpacePeriod = it)) }
             Toggle("Paste chip after copying", prefs.clipboardChip) { update(prefs.copy(clipboardChip = it)) }
+            Toggle("French spacing (space before : ; ! ?)", prefs.frenchSpacing) { update(prefs.copy(frenchSpacing = it)) }
+            Text("Long-press delay: ${prefs.longPressMs} ms", color = InkeyColors.Text, fontSize = 15.sp)
+            Slider(
+                value = prefs.longPressMs.toFloat(),
+                onValueChange = { update(prefs.copy(longPressMs = (it / 10).toInt() * 10)) },
+                valueRange = KeyboardPrefs.LONG_PRESS_RANGE.first.toFloat()..KeyboardPrefs.LONG_PRESS_RANGE.last.toFloat(),
+            )
+            Text("Swipe sensitivity: ${prefs.minSwipeDp} dp before a touch becomes a swipe", color = InkeyColors.Text, fontSize = 15.sp)
+            Slider(
+                value = prefs.minSwipeDp.toFloat(),
+                onValueChange = { update(prefs.copy(minSwipeDp = it.toInt())) },
+                valueRange = KeyboardPrefs.MIN_SWIPE_RANGE.first.toFloat()..KeyboardPrefs.MIN_SWIPE_RANGE.last.toFloat(),
+            )
+            SwipeTestKey(prefs)
         }
 
         Section("Bottom space") {
@@ -279,6 +293,8 @@ private fun SettingsScreen(
                 ParakeetDownload()
             }
         }
+
+        NanoSection(prefs.nanoCleanup, prefs.dictationLanguage) { update(prefs.copy(nanoCleanup = it)) }
 
         Section("Try it") {
             var text by remember { mutableStateOf("") }

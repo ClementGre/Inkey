@@ -35,6 +35,14 @@ data class KeyboardPrefs(
     val shortcuts: List<Shortcut> = emptyList(),
     val voiceEngine: VoiceEngine = VoiceEngine.ANDROID,
     val firefoxBridge: Boolean = false,
+    /** How long a key is held before its long-press action, for every key. */
+    val longPressMs: Int = 200,
+    /** How far a finger must move before a touch counts as a swipe. */
+    val minSwipeDp: Int = 16,
+    /** French typography: no-break spaces before : ; ! ? */
+    val frenchSpacing: Boolean = false,
+    /** Clean up dictations with Gemini Nano (on-device proofreading). */
+    val nanoCleanup: Boolean = false,
 ) {
     /** The manual padding, resolving the "¾ of a row" default. */
     val manualBottomPaddingDp: Int get() = if (bottomPaddingDp < 0) keyHeightDp * 3 / 4 else bottomPaddingDp
@@ -46,6 +54,8 @@ data class KeyboardPrefs(
         const val MIN_KEY_HEIGHT = 40
         const val MAX_KEY_HEIGHT = 72
         const val MAX_BOTTOM_PADDING = 120
+        val LONG_PRESS_RANGE = 100..600
+        val MIN_SWIPE_RANGE = 6..40
         val DICTATION_LANGUAGES = listOf("fr-FR" to "Français", "en-US" to "English")
     }
 }
@@ -71,6 +81,10 @@ object Prefs {
             shortcuts = parseShortcuts(p.getString("shortcuts", null)),
             voiceEngine = VoiceEngine.of(p.getString("voiceEngine", null)),
             firefoxBridge = p.getBoolean("firefoxBridge", d.firefoxBridge),
+            longPressMs = p.getInt("longPressMs", d.longPressMs),
+            minSwipeDp = p.getInt("minSwipeDp", d.minSwipeDp),
+            frenchSpacing = p.getBoolean("frenchSpacing", d.frenchSpacing),
+            nanoCleanup = p.getBoolean("nanoCleanup", d.nanoCleanup),
         )
     }
 
@@ -88,6 +102,10 @@ object Prefs {
             putString("shortcuts", JSONArray(prefs.shortcuts.map { JSONObject().put("t", it.trigger).put("e", it.expansion) }).toString())
             putString("voiceEngine", prefs.voiceEngine.id)
             putBoolean("firefoxBridge", prefs.firefoxBridge)
+            putInt("longPressMs", prefs.longPressMs)
+            putInt("minSwipeDp", prefs.minSwipeDp)
+            putBoolean("frenchSpacing", prefs.frenchSpacing)
+            putBoolean("nanoCleanup", prefs.nanoCleanup)
         }
     }
 
