@@ -1,13 +1,19 @@
 name: Firefox extension
 
-# Signs the extension with Mozilla as an unlisted add-on (not published on addons.mozilla.org),
-# so release Firefox can install the .xpi from a file.
+# Signs the extension with Mozilla. Pushes sign it unlisted (a .xpi you install from a file).
+# Run it by hand with channel "listed" to submit it to addons.mozilla.org for review.
 # Needs the secrets AMO_JWT_ISSUER and AMO_JWT_SECRET (AMO API keys).
 on:
   push:
     branches: [main]
     paths: ["extension/**", ".github/workflows/extension.yml"]
   workflow_dispatch:
+    inputs:
+      channel:
+        description: "unlisted (signed .xpi only) or listed (submitted to addons.mozilla.org for review)"
+        type: choice
+        options: [unlisted, listed]
+        default: unlisted
 
 jobs:
   sign:
@@ -26,7 +32,7 @@ jobs:
           mv m.json extension/manifest.json
           jq -r .version extension/manifest.json
 
-      - name: Sign with Mozilla (unlisted)
+      - name: Sign with Mozilla
         env:
           WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
           WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
@@ -35,9 +41,15 @@ jobs:
             echo "::error::Add the AMO_JWT_ISSUER and AMO_JWT_SECRET secrets to sign the extension."
             exit 1
           fi
-          npx --yes web-ext@8 sign --channel=unlisted --source-dir extension --artifacts-dir dist
+          channel="${{ inputs.channel || 'unlisted' }}"
+          metadata=""
+          if [ "$channel" = listed ]; then metadata="--amo-metadata=extension-amo/metadata.json"; fi
+          # A listed submission waits for Mozilla's review: don't hold the job for it.
+          npx --yes web-ext@8 sign --channel="$channel" $metadata --source-dir extension --artifacts-dir dist \
+            $([ "$channel" = listed ] && echo "--approval-timeout=0")
 
       - uses: actions/upload-artifact@v4
+        if: hashFiles('dist/*.xpi') != ''
         with:
           name: inkey-firefox-xpi
           path: dist/*.xpi

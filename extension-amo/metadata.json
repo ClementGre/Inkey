@@ -1,0 +1,12 @@
+{
+  "categories": ["privacy-security"],
+  "summary": {
+    "en-US": "Companion for the Inkey Android keyboard: tells its Firefox Relay bar which site you're on, so it suggests the right email alias."
+  },
+  "description": {
+    "en-US": "Inkey is an open-source swipe keyboard for Android (https://github.com/ClementGre/Inkey). Its Firefox Relay bar lists your email aliases and creates new ones. Android doesn't let a keyboard see which page Firefox shows, so this extension tells it.\n\nWhen a text field gets focus, or you switch tabs, the extension sends the tab's host name (for example github.com) to the Inkey keyboard on the same phone, at http://127.0.0.1:47821. Nothing leaves the phone: no path, no page content, no browsing history, and nothing at all from private tabs. Every request carries a pairing code shown in Inkey's settings, and the keyboard ignores anything without it.\n\nSet-up: in Inkey's settings, turn on \"Listen for the Firefox extension\" and copy the pairing code. Then open this extension's settings, paste the code, and tap \"Save and test\"."
+  },
+  "homepage": { "en-US": "https://github.com/ClementGre/Inkey" },
+  "support_url": { "en-US": "https://github.com/ClementGre/Inkey/issues" },
+  "version": { "license": "AGPL-3.0-only" }
+}

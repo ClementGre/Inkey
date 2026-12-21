@@ -98,8 +98,9 @@ object ParakeetModel {
 }
 
 /**
- * Records from the microphone into memory, then transcribes the whole clip with Parakeet.
- * Recording first and transcribing after is what gives the accuracy; there is no live text.
+ * Records from the microphone into memory and transcribes the whole clip with Parakeet when
+ * the person stops: that final pass is what gives the accuracy. While recording, the audio so far
+ * is re-transcribed about once a second as a live preview, shown in the field as composing text.
  */
 class ParakeetEngine(private val context: Context) : DictationEngine {
     @Volatile private var recording = false
@@ -138,22 +139,25 @@ class ParakeetEngine(private val context: Context) : DictationEngine {
                 maxOf(minBuf, ParakeetModel.SAMPLE_RATE / 5 * 2),
             )
             val samples = FloatArrayBuilder()
+            val preview = Thread { previewLoop(samples, listener) }
             val chunk = ShortArray(ParakeetModel.SAMPLE_RATE / 20) // 50 ms
             var level = 0f
             var heardSpeech = false
             var silentMs = 0
             try {
                 rec.startRecording()
-                // Load the model while the person talks.
-                Thread { runCatching { loadedRecognizer() } }.start()
+                // Load the model while the person talks, then preview what was said so far.
+                preview.start()
                 while (recording) {
                     val n = rec.read(chunk, 0, chunk.size)
                     if (n <= 0) continue
                     var sum = 0.0
-                    for (i in 0 until n) {
-                        val f = chunk[i] / 32768f
-                        samples.add(f)
-                        sum += f * f
+                    synchronized(samples) {
+                        for (i in 0 until n) {
+                            val f = chunk[i] / 32768f
+                            samples.add(f)
+                            sum += f * f
+                        }
                     }
                     val rms = sqrt(sum / n).toFloat()
                     level = 0.7f * level + 0.3f * (rms * 12f).coerceIn(0f, 1f)
@@ -173,9 +177,12 @@ class ParakeetEngine(private val context: Context) : DictationEngine {
                 listener.onError("Microphone error: ${e.message}")
                 return@Thread
             } finally {
+                recording = false
                 runCatching { rec.stop() }
                 rec.release()
             }
+            // A preview still decoding would slow the final pass down: wait for it.
+            preview.join()
             if (cancelled) return@Thread
             if (!heardSpeech) {
                 listener.onFinal("")
@@ -184,11 +191,7 @@ class ParakeetEngine(private val context: Context) : DictationEngine {
             listener.onTranscribing()
             try {
                 val r = loadedRecognizer()
-                val stream = r.createStream()
-                stream.acceptWaveform(samples.toArray(), ParakeetModel.SAMPLE_RATE)
-                r.decode(stream)
-                val text = r.getResult(stream).text.trim()
-                stream.release()
+                val text = transcribe(r, synchronized(samples) { samples.toArray() })
                 if (!cancelled) listener.onFinal(text)
             } catch (e: Exception) {
                 listener.onError("Transcription failed: ${e.message}")
@@ -198,6 +201,39 @@ class ParakeetEngine(private val context: Context) : DictationEngine {
 
     override fun finish() {
         recording = false
+    }
+
+    private fun transcribe(r: OfflineRecognizer, audio: FloatArray): String {
+        val stream = r.createStream()
+        try {
+            stream.acceptWaveform(audio, ParakeetModel.SAMPLE_RATE)
+            r.decode(stream)
+            return r.getResult(stream).text.trim()
+        } finally {
+            stream.release()
+        }
+    }
+
+    /**
+     * Live preview: re-transcribes everything recorded so far, back to back, as long as recording
+     * lasts. Each pass takes a fraction of the audio's length, so the preview trails speech by a
+     * second or so. Past [PREVIEW_MAX_SECONDS] passes get too slow, and the preview stops growing.
+     */
+    private fun previewLoop(samples: FloatArrayBuilder, listener: DictationListener) {
+        val r = runCatching { loadedRecognizer() }.getOrNull() ?: return
+        var lastSize = 0
+        while (recording && !cancelled) {
+            val audio = synchronized(samples) {
+                if (samples.size - lastSize < ParakeetModel.SAMPLE_RATE / 2) null else samples.toArray()
+            }
+            if (audio == null || audio.size > ParakeetModel.SAMPLE_RATE * PREVIEW_MAX_SECONDS) {
+                Thread.sleep(100)
+                continue
+            }
+            lastSize = audio.size
+            val text = runCatching { transcribe(r, audio) }.getOrNull() ?: return
+            if (recording && !cancelled && text.isNotEmpty()) listener.onPartial(text)
+        }
     }
 
     override fun cancel() {
@@ -215,6 +251,7 @@ class ParakeetEngine(private val context: Context) : DictationEngine {
 
     private companion object {
         const val AUTO_STOP_SILENCE_MS = 4_000
+        const val PREVIEW_MAX_SECONDS = 30
     }
 }
 

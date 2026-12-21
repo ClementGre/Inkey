@@ -267,7 +267,7 @@ private fun SettingsScreen(
             Text(
                 "Any key stops dictation. Android's engine is the same one Samsung's keyboard uses: instant, " +
                     "one language at a time. Parakeet runs a larger model on the phone: a second or two slower, " +
-                    "more accurate, and it detects French or English by itself.",
+                    "more accurate, and it detects French or English by itself. Its live preview is re-transcribed about once a second; the final text replaces it when you stop.",
                 color = InkeyColors.Hint,
                 fontSize = 14.sp,
             )
