@@ -143,120 +143,6 @@ class NgramModel private constructor(
     }
 }
 
-/** What the person tends to type: counts of their words, alone and after the one or two words before. */
-class LearnedWords {
-    // "" → word counts; "b" → words after b; "a b" → words after a b.
-    private val counts = HashMap<String, HashMap<String, Int>>()
-    private val shown = HashMap<String, String>()
-    private var entries = 0
-    private val forgotten = HashSet<String>()
-    var changed = false
-        private set
-
-    /** Never suggests [word] again, in any capitals. */
-    fun forget(word: String) {
-        val w = word.lowercase()
-        forgotten += w
-        counts.values.forEach { it.remove(w) }
-        changed = true
-    }
-
-    /** Undoes [forget]; what was learned about the word is gone. */
-    fun restore(word: String) {
-        forgotten -= word.lowercase()
-        changed = true
-    }
-
-    fun isForgotten(word: String) = word.lowercase() in forgotten
-
-    fun add(before: String?, previous: String?, word: String) {
-        val w = word.lowercase()
-        // "Paris" in the middle of a sentence is a name; a capital at the start says nothing.
-        if (previous != Tokens.START || w !in shown) shown[w] = if (previous == Tokens.START) w else word
-        count("", w)
-        if (previous != null) count(previous, w)
-        if (previous != null && before != null) count("$before $previous", w)
-        changed = true
-        if (entries > MAX_ENTRIES) fade()
-    }
-
-    private fun count(context: String, word: String) {
-        val words = counts.getOrPut(context) { HashMap() }
-        if (word !in words) entries++
-        words.merge(word, 1, Int::plus)
-    }
-
-    /** Halves every count, forgetting what was typed only once. */
-    private fun fade() {
-        counts.values.forEach { words ->
-            words.replaceAll { _, c -> c / 2 }
-            words.values.removeAll { it == 0 }
-        }
-        counts.values.removeAll { it.isEmpty() }
-        entries = counts.values.sumOf { it.size }
-        shown.keys.retainAll(counts[""]?.keys.orEmpty())
-    }
-
-    /** Scores learned words. [known] tells real words apart: others count only once typed a few times, as they may be typos. */
-    fun score(before: String?, previous: String?, partial: String, known: (String) -> Boolean, add: (String, Float) -> Unit) {
-        val start = Tokens.fold(partial)
-        fun from(context: String, weight: Float, doubt: Int) {
-            val words = counts[context] ?: return
-            val total = words.values.sum() + doubt
-            words.forEach { (w, c) ->
-                if (!Tokens.fold(w).startsWith(start)) return@forEach
-                if (!known(w) && (counts[""]?.get(w) ?: 0) < TRUSTED) return@forEach
-                add(shown[w] ?: w, weight * c / total)
-            }
-        }
-        from("", 0.1f, 200)
-        if (previous != null) from(previous, 0.3f, 3)
-        if (previous != null && before != null) from("$before $previous", 0.5f, 2)
-    }
-
-    fun save(): String {
-        changed = false
-        return buildString {
-            forgotten.forEach { append(FORGOTTEN).append('\t').append(it).append("\t1\n") }
-            counts.forEach { (context, words) ->
-                words.forEach { (w, c) -> append(context).append('\t').append(if (context.isEmpty()) shown[w] ?: w else w).append('\t').append(c).append('\n') }
-            }
-        }
-    }
-
-    fun load(saved: String) {
-        clear()
-        saved.lineSequence().forEach { line ->
-            val (context, word, count) = line.split('\t').takeIf { it.size == 3 } ?: return@forEach
-            val n = count.toIntOrNull() ?: return@forEach
-            if (context == FORGOTTEN) {
-                forgotten += word
-                return@forEach
-            }
-            if (context.isEmpty()) shown[word.lowercase()] = word
-            counts.getOrPut(context) { HashMap() }[word.lowercase()] = n
-            entries++
-        }
-        changed = false
-    }
-
-    fun clear() {
-        counts.clear()
-        forgotten.clear()
-        shown.clear()
-        entries = 0
-        changed = true
-    }
-
-    private companion object {
-        const val MAX_ENTRIES = 40_000
-        const val TRUSTED = 3
-
-        // Marks forgotten words in the saved file; no context is ever a "!".
-        const val FORGOTTEN = "!"
-    }
-}
-
 /**
  * Suggests the next word, or the end of the one being typed, in any of [models]' languages at once.
  * The first model is the likeliest language until something is typed. Not thread-safe.
@@ -284,18 +170,24 @@ class WordPredictor(private val models: List<NgramModel>, val learned: LearnedWo
         return scores.values.filter { it.word.lowercase() != typed && !learned.isForgotten(it.word) }.sortedByDescending { it.score }.take(count).map { it.word }
     }
 
+    /** Whether the bundled models have [word], in lowercase. Others may be names, or typos. */
+    fun knows(word: String) = models.any { word in it }
+
+    /** Replaces what was learned with a saved version. */
+    fun load(saved: String) = learned.load(saved, ::knows)
+
     /** Remembers the word that ends [text], unless it doesn't look like one. */
     fun learn(text: CharSequence) {
         val c = Tokens.context(text)
-        if (c.partial.length !in 1..MAX_LENGTH || !c.partial.last().isLetter()) return
+        if (c.partial.length !in 1..LearnedWords.MAX_LENGTH || !c.partial.last().isLetter()) return
         val start = text.length - c.partial.length
         // The tail of a code, handle or address, like 3x or @name.
         if (start > 0 && !Tokens.canStartWord(text.subSequence(0, start))) return
         if (c.previous != null && Tokens.isElision(c.previous)) {
             val earlier = Tokens.context(Tokens.normalise(text).dropLast(c.partial.length + c.previous.length))
-            learned.add(earlier.before, earlier.previous, c.previous)
+            learned.add(earlier.before, earlier.previous, c.previous, ::knows)
         }
-        learned.add(c.before, c.previous, c.partial)
+        learned.add(c.before, c.previous, c.partial, ::knows)
     }
 
     private data class Candidate(val word: String, val score: Float)
@@ -309,7 +201,7 @@ class WordPredictor(private val models: List<NgramModel>, val learned: LearnedWo
         val scores = HashMap<String, Candidate>()
         val byLikelihood = models.indices.sortedByDescending { languages[it] }
         for (i in byLikelihood) models[i].score(before, previous, partial) { w, s -> merge(scores, w, s * languages[i]) }
-        learned.score(before, previous, partial, known = { w -> models.any { w in it } }) { w, s -> merge(scores, w, s) }
+        learned.score(before, previous, partial) { w, s -> merge(scores, w, s) }
         return scores.values.sortedByDescending { it.score }.take(count)
     }
 
@@ -326,7 +218,6 @@ class WordPredictor(private val models: List<NgramModel>, val learned: LearnedWo
 
     private companion object {
         const val RAW = 12
-        const val MAX_LENGTH = 24
     }
 }
 

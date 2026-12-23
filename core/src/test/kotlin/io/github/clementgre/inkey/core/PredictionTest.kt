@@ -51,8 +51,8 @@ class PredictionTest {
         assertTrue("Zorblax" !in predictor.suggest("On se voit chez "))
         predictor.learn("On se voit chez Zorblax")
         assertEquals("Zorblax", predictor.suggest("On se voit chez ").first())
-        val restored = LearnedWords().apply { load(predictor.learned.save()) }
-        assertEquals("Zorblax", WordPredictor(listOf(model("fr")), restored).suggest("On se voit chez ").first())
+        val restored = WordPredictor(listOf(model("fr"))).apply { load(predictor.learned.save()) }
+        assertEquals("Zorblax", restored.suggest("On se voit chez ").first())
         predictor.learned.clear()
         assertTrue("Zorblax" !in predictor.suggest("On se voit chez Zor"))
     }
@@ -66,8 +66,7 @@ class PredictionTest {
         val word = predictor.suggest("Je ").first()
         predictor.learned.forget(word)
         assertTrue(word !in predictor.suggest("Je "))
-        val restored = LearnedWords().apply { load(predictor.learned.save()) }
-        assertTrue(restored.isForgotten(word))
+        assertTrue(LearnedWords().apply { load(predictor.learned.save()) { true } }.isForgotten(word))
         predictor.learned.restore(word)
         assertEquals(word, predictor.suggest("Je ").first())
     }

@@ -1,5 +1,6 @@
 package io.github.clementgre.inkey.settings
 
+import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,7 +21,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import android.content.ClipData
 import android.content.Context
-import io.github.clementgre.inkey.suggest.Suggestions
 import android.content.ClipboardManager
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -29,6 +29,7 @@ import io.github.clementgre.inkey.core.Dir
 import io.github.clementgre.inkey.core.Gesture
 import io.github.clementgre.inkey.core.INKEY_6X4
 import io.github.clementgre.inkey.core.KeyAction
+import io.github.clementgre.inkey.core.LearnedWords
 import io.github.clementgre.inkey.core.ShiftState
 import io.github.clementgre.inkey.ime.SiteBridge
 import io.github.clementgre.inkey.ui.KeyHandler
@@ -233,7 +234,6 @@ private fun describe(dir: Dir) = when (dir) {
 @Composable
 fun SuggestionsSection(prefs: KeyboardPrefs, update: (KeyboardPrefs) -> Unit) {
     val context = LocalContext.current
-    var forgotten by remember { mutableStateOf(false) }
 
     Section(null) {
         Text(
@@ -245,11 +245,13 @@ fun SuggestionsSection(prefs: KeyboardPrefs, update: (KeyboardPrefs) -> Unit) {
         Toggle("Suggest words", prefs.wordSuggestions) { update(prefs.copy(wordSuggestions = it)) }
         if (prefs.wordSuggestions) {
             Toggle("Learn from what I type", prefs.learnWords) { update(prefs.copy(learnWords = it)) }
-            Text("Learned words stay on this phone. Private tabs and password fields are skipped.", color = InkeyColors.Hint, fontSize = 14.sp)
-            TextButton(onClick = {
-                Suggestions.eraseLearned(context)
-                forgotten = true
-            }) { Text(if (forgotten) "Erased" else "Erase learned and removed words") }
+            Text(
+                "Learned words stay on this phone. Password, email and address fields and private tabs are skipped. " +
+                    "A word Inkey doesn't know is learned once you typed it ${LearnedWords.TRUSTED} times.",
+                color = InkeyColors.Hint,
+                fontSize = 14.sp,
+            )
+            TextButton(onClick = { context.startActivity(Intent(context, LearnedWordsActivity::class.java)) }) { Text("See and edit learned words") }
         }
         Toggle("Suggest emoji for the word typed", prefs.emojiSuggestions) { update(prefs.copy(emojiSuggestions = it)) }
         Toggle("Paste chip after copying", prefs.clipboardChip) { update(prefs.copy(clipboardChip = it)) }
