@@ -10,6 +10,9 @@ import com.k2fsa.sherpa.onnx.OfflineModelConfig
 import com.k2fsa.sherpa.onnx.OfflineRecognizer
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
 import com.k2fsa.sherpa.onnx.OfflineTransducerModelConfig
+import io.github.clementgre.inkey.core.LiveTranscript
+import io.github.clementgre.inkey.core.SpokenWord
+import io.github.clementgre.inkey.core.quietestPoint
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
 import java.io.BufferedInputStream
@@ -99,8 +102,9 @@ object ParakeetModel {
 
 /**
  * Records from the microphone into memory and transcribes the whole clip with Parakeet when
- * the person stops: that final pass is what gives the accuracy. While recording, the audio so far
- * is re-transcribed about once a second as a live preview, shown in the field as composing text.
+ * the person stops: that final pass is what gives the accuracy. While recording, what was said since
+ * the last finished sentence is re-transcribed about once a second as a live preview, shown in the
+ * field as composing text. [LiveTranscript] decides when a sentence is finished.
  */
 class ParakeetEngine(private val context: Context) : DictationEngine {
     @Volatile private var recording = false
@@ -191,8 +195,8 @@ class ParakeetEngine(private val context: Context) : DictationEngine {
             listener.onTranscribing()
             try {
                 val r = loadedRecognizer()
-                val text = transcribe(r, synchronized(samples) { samples.toArray() })
-                if (!cancelled) listener.onFinal(text)
+                val words = transcribe(r, synchronized(samples) { samples.toArray() })
+                if (!cancelled) listener.onFinal(words.joinToString(" ") { it.text })
             } catch (e: Exception) {
                 listener.onError("Transcription failed: ${e.message}")
             }
@@ -203,36 +207,43 @@ class ParakeetEngine(private val context: Context) : DictationEngine {
         recording = false
     }
 
-    private fun transcribe(r: OfflineRecognizer, audio: FloatArray): String {
+    private fun transcribe(r: OfflineRecognizer, audio: FloatArray): List<SpokenWord> {
         val stream = r.createStream()
         try {
             stream.acceptWaveform(audio, ParakeetModel.SAMPLE_RATE)
             r.decode(stream)
-            return r.getResult(stream).text.trim()
+            val result = r.getResult(stream)
+            return SpokenWord.join(result.tokens.toList(), result.timestamps.toList(), result.durations.toList())
         } finally {
             stream.release()
         }
     }
 
     /**
-     * Live preview: re-transcribes everything recorded so far, back to back, as long as recording
-     * lasts. Each pass takes a fraction of the audio's length, so the preview trails speech by a
-     * second or so. Past [PREVIEW_MAX_SECONDS] passes get too slow, and the preview stops growing.
+     * Live preview: re-transcribes the audio after the locked sentences, back to back, as long as
+     * recording lasts. Each pass takes a fraction of that audio's length, so the preview trails speech
+     * by a second or so, however long the dictation is.
      */
     private fun previewLoop(samples: FloatArrayBuilder, listener: DictationListener) {
         val r = runCatching { loadedRecognizer() }.getOrNull() ?: return
+        val rate = ParakeetModel.SAMPLE_RATE
+        val transcript = LiveTranscript()
+        var locked = 0 // Samples whose text is locked.
         var lastSize = 0
         while (recording && !cancelled) {
             val audio = synchronized(samples) {
-                if (samples.size - lastSize < ParakeetModel.SAMPLE_RATE / 2) null else samples.toArray()
+                if (samples.size - lastSize < rate / 2) null else samples.toArray(from = locked)
             }
-            if (audio == null || audio.size > ParakeetModel.SAMPLE_RATE * PREVIEW_MAX_SECONDS) {
+            if (audio == null) {
                 Thread.sleep(100)
                 continue
             }
-            lastSize = audio.size
-            val text = runCatching { transcribe(r, audio) }.getOrNull() ?: return
+            lastSize = locked + audio.size
+            val words = runCatching { transcribe(r, audio) }.getOrNull() ?: return
+            val text = transcript.textWith(words)
             if (recording && !cancelled && text.isNotEmpty()) listener.onPartial(text)
+            val done = transcript.update(words, audio.size.toFloat() / rate) { from, to -> quietestPoint(audio, rate, from, to) }
+            if (done != null) locked += (done * rate).toInt().coerceIn(0, audio.size)
         }
     }
 
@@ -251,7 +262,6 @@ class ParakeetEngine(private val context: Context) : DictationEngine {
 
     private companion object {
         const val AUTO_STOP_SILENCE_MS = 4_000
-        const val PREVIEW_MAX_SECONDS = 30
     }
 }
 
@@ -265,5 +275,5 @@ private class FloatArrayBuilder {
         data[size++] = f
     }
 
-    fun toArray(): FloatArray = data.copyOf(size)
+    fun toArray(from: Int = 0): FloatArray = data.copyOfRange(from, size)
 }

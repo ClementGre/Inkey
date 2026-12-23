@@ -53,6 +53,7 @@ Thumb-Key's *Français FrappeFluide (fr+en)* layout is also included and can be 
   - Android: the system's on-device recogniser (the same one Samsung's keyboard uses), near instant.
   - Parakeet TDT 0.6B v3 (via sherpa-onnx): downloaded once (about 490 MB), fully offline,
     more accurate and handles French and English in one sentence; takes a moment after you stop.
+    While you talk, a sentence settles once the next words confirm it ended, not at each pause.
 - Optional French spacing (no-break spaces before : ; ! ?) and cleanup of dictations by the same language model (beta).
 - Settings are grouped by category: layout and keys, typing, suggestions, text shortcuts, dictation, AI, passwords and aliases.
 - Backspace repeats in two speeds. Emoji panel, haptics, auto-capitalisation, double space → period.
