@@ -36,6 +36,7 @@ Thumb-Key's *Français FrappeFluide (fr+en)* layout is also included and can be 
   They come from small word models inside the app and learn from what you type, on the phone only.
   Long-press a suggestion to never see it again.
 - Sentence endings (beta, off by default): when you pause, Gemini Nano, the phone's own language model, finishes the sentence.
+- Rewrite (beta): select text, then Fix, Shorten, Formal or Friendly. Gemini Nano replaces the selection, with an undo.
 - Emoji for the word just typed, results of sums like `24*3=`, and your saved texts, in the same strip.
 - Clipboard history: the last 30 copies, with pins. Clips that apps mark as sensitive are skipped.
 - Firefox Relay: paste your API key in settings (stored encrypted with the Android Keystore).

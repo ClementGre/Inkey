@@ -33,7 +33,9 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.lifecycle.Lifecycle
@@ -52,6 +54,7 @@ import io.github.clementgre.inkey.core.ClipSnippets
 import io.github.clementgre.inkey.core.Gesture
 import io.github.clementgre.inkey.core.KeyAction
 import io.github.clementgre.inkey.core.ShiftState
+import io.github.clementgre.inkey.core.Rewrite
 import io.github.clementgre.inkey.core.ShortcutCompletions
 import io.github.clementgre.inkey.core.AppSite
 import io.github.clementgre.inkey.core.FrenchSpacing
@@ -70,6 +73,7 @@ import io.github.clementgre.inkey.settings.KeyboardPrefs
 import io.github.clementgre.inkey.settings.Prefs
 import io.github.clementgre.inkey.settings.SettingsActivity
 import io.github.clementgre.inkey.settings.VoiceEngine
+import io.github.clementgre.inkey.suggest.PhoneModel
 import io.github.clementgre.inkey.suggest.Suggestions
 import io.github.clementgre.inkey.voice.AndroidDictation
 import io.github.clementgre.inkey.voice.DictationEngine
@@ -209,6 +213,7 @@ class InkeyImeService :
         picked = null
         if (!restarting) state.typedSinceClip = false
         suggestions.onStart(info)
+        updateSelected(info.initialSelStart != info.initialSelEnd)
         updateSuggestions()
         window.window?.decorView?.post { updateNavInset(null) }
         if (state.prefs.voiceEngine == VoiceEngine.PARAKEET) parakeet.warmUp()
@@ -221,6 +226,7 @@ class InkeyImeService :
         state.inline = emptyList()
         state.relay = null
         suggestions.onFinish()
+        updateSelected(false)
     }
 
     override fun onUpdateSelection(
@@ -233,6 +239,7 @@ class InkeyImeService :
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         updateAutoShift()
+        updateSelected(newSelStart != newSelEnd)
         updateSuggestions()
     }
 
@@ -241,8 +248,62 @@ class InkeyImeService :
     private fun updateSuggestions() {
         // Dictated words land in the field several times over before they settle.
         if (dictation != null) return
+        // A word picked now would replace the selection.
+        if (state.selected) {
+            suggestions.clear()
+            return
+        }
         val ic = currentInputConnection ?: return
         suggestions.onText(textBefore(), ic.getTextAfterCursor(16, 0)?.toString().orEmpty())
+    }
+
+    // ---------------------------------------------------------------- rewriting the selection
+
+    private var rewriting: Job? = null
+
+    private fun updateSelected(selection: Boolean) {
+        state.selected = selection && state.prefs.rewriteButtons && suggestions.mayRewrite
+        if (!selection) cancelRewrite()
+    }
+
+    /** Asks Gemini Nano for a new version of the selected text and puts it in its place, with an undo. */
+    fun rewriteSelection(how: Rewrite) {
+        if (rewriting?.isActive == true) return
+        val original = currentInputConnection?.getSelectedText(0)?.toString()
+        if (original.isNullOrBlank()) {
+            state.notice = "This app doesn't share the selected text"
+            return
+        }
+        if (original.length > Rewrite.MAX_LENGTH) {
+            state.notice = "Too long to rewrite, select less text"
+            return
+        }
+        state.rewriting = true
+        rewriting = lifecycleScope.launch {
+            val result = try {
+                suggestions.rewrite(original, how)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                state.notice = if (e is PhoneModel.CutShort) e.message else NanoCleanup.describe(e)
+                return@launch
+            } finally {
+                state.rewriting = false
+            }
+            val ic = currentInputConnection ?: return@launch
+            when {
+                result == null || result == original -> state.notice = "Nothing to change"
+                ic.getSelectedText(0)?.toString() != original -> state.notice = "The selection changed, nothing was replaced"
+                else -> {
+                    ic.commitText(result, 1)
+                    state.cleanup = Cleanup(original, result, System.currentTimeMillis(), undoMs = 15_000)
+                }
+            }
+        }
+    }
+
+    fun cancelRewrite() {
+        rewriting?.cancel()
     }
 
     private fun textBefore() = currentInputConnection?.getTextBeforeCursor(SUGGESTION_CONTEXT, 0)?.toString().orEmpty()

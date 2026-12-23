@@ -52,6 +52,8 @@ data class KeyboardPrefs(
     val emojiSuggestions: Boolean = true,
     /** Sentence endings from Gemini Nano. */
     val sentenceEndings: Boolean = false,
+    /** Rewrite buttons in the strip when text is selected. */
+    val rewriteButtons: Boolean = true,
 ) {
     /** The manual padding, resolving the "¾ of a row" default. */
     val manualBottomPaddingDp: Int get() = if (bottomPaddingDp < 0) keyHeightDp * 3 / 4 else bottomPaddingDp
@@ -98,6 +100,7 @@ object Prefs {
             learnWords = p.getBoolean("learnWords", d.learnWords),
             emojiSuggestions = p.getBoolean("emojiSuggestions", d.emojiSuggestions),
             sentenceEndings = p.getBoolean("sentenceEndings", d.sentenceEndings),
+            rewriteButtons = p.getBoolean("rewriteButtons", d.rewriteButtons),
         )
     }
 
@@ -123,6 +126,7 @@ object Prefs {
             putBoolean("learnWords", prefs.learnWords)
             putBoolean("emojiSuggestions", prefs.emojiSuggestions)
             putBoolean("sentenceEndings", prefs.sentenceEndings)
+            putBoolean("rewriteButtons", prefs.rewriteButtons)
         }
     }
 
