@@ -53,7 +53,7 @@ val GREEK_PAGE = Page(
             greek("μ", t = sym("∈"), b = sym("∀"), l = sym("∃")),
             ENTER6,
         ),
-        listOf(COMMA_MATH, SPACE6, PERIOD_MATH, MIC_KEY, pageKey6("abc")),
+        listOf(COMMA_MATH, SPACE6, PERIOD_MATH, MIC6, pageKey6("abc")),
     ),
 )
 
@@ -108,7 +108,7 @@ val EMOJI_PAGE = Page(
     listOf(
         EMOJI_FAMILIES.subList(0, 5) + BACKSPACE6,
         EMOJI_FAMILIES.subList(5, 10) + ALL_EMOJI_KEY,
-        EMOJI_FAMILIES.subList(10, 15) + pageKey6("abc"),
+        EMOJI_FAMILIES.subList(10, 15) + pageKey6("abc", wide = false),
         listOf(EMOJI_FAMILIES[15], EMOJI_FAMILIES[16], spaceBar(2f, label = "", nonBreaking = false), EMOJI_FAMILIES[17], ENTER6),
     ),
 )

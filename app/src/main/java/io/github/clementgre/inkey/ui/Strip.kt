@@ -7,11 +7,10 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -50,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -71,6 +71,9 @@ import io.github.clementgre.inkey.settings.VoiceEngine
 import kotlinx.coroutines.delay
 
 internal val STRIP_HEIGHT = 44.dp
+
+/** Fits the strip of a 360 dp wide phone, next to its two buttons. */
+private val MAX_CHIP_TEXT = 215.dp
 
 /** The bar above the keys: paste, Bitwarden, dictation status, notices. */
 @Composable
@@ -128,7 +131,7 @@ fun Strip(state: KeyboardState, service: InkeyImeService) {
                     val emojis = state.skinTones ?: if (state.page == PageKind.EMOJI) state.recentEmoji else emptyList()
                     emojis.forEach { e ->
                         Box(
-                            Modifier.size(38.dp).clip(CircleShape).clickable { service.typeEmoji(e) },
+                            Modifier.size(38.dp).pressable(CircleShape) { service.typeEmoji(e) },
                             contentAlignment = Alignment.Center,
                         ) { Text(e, fontSize = 22.sp) }
                     }
@@ -147,15 +150,12 @@ fun Strip(state: KeyboardState, service: InkeyImeService) {
                 } else {
                     Words(state, service.pickHandler)
                 }
-                // Always one tap away: clipboard history, Relay aliases, Bitwarden.
+                // Always one tap away: Relay aliases, Bitwarden. Clipboard history is a swipe on the 123 key.
                 if (state.panel != Panel.KEYS) {
                     StripIcon(Icons.Outlined.Keyboard, "Keyboard", active = true) { state.panel = Panel.KEYS }
                 }
                 if (state.page == PageKind.EMOJI || state.panel == Panel.EMOJI_ALL) {
                     StripIcon(Icons.Outlined.Settings, "Settings") { service.openSettings() }
-                }
-                StripIcon(Icons.Outlined.ContentPaste, "Clipboard history", active = state.panel == Panel.CLIPBOARD) {
-                    state.panel = if (state.panel == Panel.CLIPBOARD) Panel.KEYS else Panel.CLIPBOARD
                 }
                 StripIcon(Icons.Outlined.AlternateEmail, "Firefox Relay") { service.toggleRelay() }
                 StripIcon(Icons.Outlined.Shield, "Bitwarden") { service.openBitwarden() }
@@ -213,9 +213,9 @@ internal fun RowScope.Words(state: KeyboardState, handler: SuggestionHandler) {
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            state.completion?.let { c -> Chip(Icons.Outlined.ShortText, c.text.replace(Regex("\\s+"), " "), Modifier.widthIn(max = 230.dp)) { handler.onCompletion(c) } }
+            state.completion?.let { c -> Chip(Icons.Outlined.ShortText, c.text.replace(Regex("\\s+"), " ")) { handler.onCompletion(c) } }
             state.mathAnswer?.let { a -> Chip(Icons.Outlined.Calculate, a) { handler.onPhrase(a) } }
-            state.ending?.let { e -> Chip(Icons.Outlined.AutoAwesome, e.trim(), Modifier.widthIn(max = 230.dp)) { handler.onPhrase(e) } }
+            state.ending?.let { e -> Chip(Icons.Outlined.AutoAwesome, e.trim()) { handler.onPhrase(e) } }
             state.emojiSuggestions.forEach { EmojiSuggestion(it, handler) }
             shown.forEach { (word, text) -> Chip(null, text) { handler.onWord(word) } }
         }
@@ -224,13 +224,14 @@ internal fun RowScope.Words(state: KeyboardState, handler: SuggestionHandler) {
     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
         shown.forEachIndexed { i, (word, text) ->
             if (i > 0) Box(Modifier.size(width = 1.dp, height = 18.dp).background(InkeyColors.Chip))
-            Box(
-                Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(12.dp))
-                    .combinedClickable(onLongClickLabel = "Never suggest", onLongClick = { handler.onForget(word) }) { handler.onWord(word) }
+            BoxWithConstraints(
+                // Long words get a bit more room than short ones.
+                Modifier.weight(text.length.coerceIn(6, 12).toFloat()).height(40.dp)
+                    .pressable(RoundedCornerShape(12.dp), longClickLabel = "Never suggest", onLongClick = { handler.onForget(word) }) { handler.onWord(word) }
                     .padding(horizontal = 4.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(text, color = InkeyColors.Text, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                FitText(text, maxWidth, largest = 16f)
             }
         }
         // Next to three words there's room for one emoji.
@@ -240,7 +241,7 @@ internal fun RowScope.Words(state: KeyboardState, handler: SuggestionHandler) {
 
 @Composable
 private fun EmojiSuggestion(emoji: String, handler: SuggestionHandler) {
-    Box(Modifier.size(38.dp).clip(CircleShape).clickable { handler.onEmoji(emoji) }, contentAlignment = Alignment.Center) {
+    Box(Modifier.size(38.dp).pressable(CircleShape) { handler.onEmoji(emoji) }, contentAlignment = Alignment.Center) {
         Text(emoji, fontSize = 21.sp)
     }
 }
@@ -253,7 +254,7 @@ private fun ClipChips(clip: ClipChip, service: InkeyImeService) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
-            Modifier.fillMaxHeight().clickable { service.pasteClip(clip.text) }.padding(start = 12.dp, end = 6.dp),
+            Modifier.fillMaxHeight().pressable(RectangleShape) { service.pasteClip(clip.text) }.padding(start = 12.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(Icons.Outlined.ContentPaste, null, tint = InkeyColors.Accent, modifier = Modifier.size(16.dp))
@@ -267,7 +268,7 @@ private fun ClipChips(clip: ClipChip, service: InkeyImeService) {
             )
         }
         Box(
-            Modifier.fillMaxHeight().clickable { service.dismissClip() }.padding(start = 2.dp, end = 10.dp),
+            Modifier.fillMaxHeight().pressable(RectangleShape) { service.dismissClip() }.padding(start = 2.dp, end = 10.dp),
             contentAlignment = Alignment.Center,
         ) {
             Icon(Icons.Outlined.Close, "Dismiss", tint = InkeyColors.Hint, modifier = Modifier.size(14.dp))
@@ -323,9 +324,7 @@ private fun Chip(icon: ImageVector?, text: String, modifier: Modifier = Modifier
     Row(
         modifier
             .height(InkeyImeService.CHIP_HEIGHT_DP.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(InkeyColors.Chip)
-            .clickable(onClick = onClick)
+            .pressable(RoundedCornerShape(18.dp), InkeyColors.Chip, onClick = onClick)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -333,7 +332,7 @@ private fun Chip(icon: ImageVector?, text: String, modifier: Modifier = Modifier
             Icon(icon, null, tint = InkeyColors.Accent, modifier = Modifier.size(16.dp))
             Spacer(Modifier.size(6.dp))
         }
-        Text(text, color = InkeyColors.Text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        FitText(text, MAX_CHIP_TEXT, largest = 14f)
     }
 }
 
@@ -346,7 +345,7 @@ internal fun StripIcon(
     onClick: () -> Unit,
 ) {
     Box(
-        Modifier.size(width = 38.dp, height = 40.dp).clip(CircleShape).background(if (active) InkeyColors.Chip else Color.Transparent).clickable(onClick = onClick),
+        Modifier.size(width = 38.dp, height = 40.dp).pressable(CircleShape, if (active) InkeyColors.Chip else Color.Transparent, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, description, tint = if (active) InkeyColors.Accent else tint, modifier = Modifier.size(21.dp))
