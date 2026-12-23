@@ -16,6 +16,7 @@ import io.github.clementgre.inkey.ai.MemoryMode
 import io.github.clementgre.inkey.ui.InkeyColors
 import org.junit.Rule
 import org.junit.Test
+import java.time.LocalDate
 
 /** Renders the settings menu and the pages that need no phone service. */
 class SettingsScreenshotTest {
@@ -41,6 +42,12 @@ class SettingsScreenshotTest {
     @Test fun dictation() = page(SettingsPage.DICTATION)
 
     @Test fun ai() = page(SettingsPage.AI)
+
+    @Test fun backup() = shot {
+        Column {
+            BackupContent({}, {}, Backup(LocalDate.of(2026, 12, 23), mapOf("shortcuts" to """[{"t":"@@","e":"me@example.com"}]"""), "\tParis\t4\n\tsalut\t2\n"), {}, {}, null)
+        }
+    }
 
     @Test fun aiModelsMissing() = shot {
         Column {
