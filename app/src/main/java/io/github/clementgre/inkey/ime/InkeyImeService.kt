@@ -404,6 +404,8 @@ class InkeyImeService :
             if (action == KeyAction.Space) return
             currentInputConnection?.deleteSurroundingText(1, 0)
         }
+        suggestions.deleting = action == KeyAction.Backspace || action == KeyAction.DeleteWordBefore ||
+            action == KeyAction.DeleteWordAfter || action == KeyAction.Cut || action == KeyAction.Undo
         val ic = currentInputConnection
         when (action) {
             is KeyAction.Text -> typeText(action.text)

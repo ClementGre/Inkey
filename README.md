@@ -35,6 +35,7 @@ Thumb-Key's *Français FrappeFluide (fr+en)* layout is also included and can be 
   Android's inline autofill.
 - Next words: three suggestions for the next word, or the end of the one being typed, in French and English at once.
   They come from small word models inside the app and learn from what you type, on the phone only.
+  Unknown words are learned after three uses, and the settings list learned words to edit, add or remove them.
   Long-press a suggestion to never see it again.
 - Sentence endings (beta, off by default): when you pause, a language model finishes the sentence.
 - Rewrite (beta): select text, then Fix, Shorten, Formal or Friendly, in the language of the text. A single word only gets Fix. The selection is replaced, with an undo.

@@ -64,14 +64,7 @@ class SettingsActivity : ComponentActivity() {
             micPermission.launch(Manifest.permission.RECORD_AUDIO)
         }
         setContent {
-            MaterialTheme(
-                colorScheme = darkColorScheme(
-                    background = InkeyColors.Background,
-                    surface = InkeyColors.Background,
-                    primary = InkeyColors.Accent,
-                    surfaceVariant = InkeyColors.Letter,
-                ),
-            ) {
+            SettingsTheme {
                 // Read the tick so the setup steps refresh when we come back from system settings.
                 setupTick
                 SettingsScreen(
@@ -110,6 +103,17 @@ class SettingsActivity : ComponentActivity() {
         const val EXTRA_REQUEST_MIC = "request_mic"
     }
 }
+
+@Composable
+internal fun SettingsTheme(content: @Composable () -> Unit) = MaterialTheme(
+    colorScheme = darkColorScheme(
+        background = InkeyColors.Background,
+        surface = InkeyColors.Background,
+        primary = InkeyColors.Accent,
+        surfaceVariant = InkeyColors.Letter,
+    ),
+    content = content,
+)
 
 @Composable
 private fun SettingsScreen(
