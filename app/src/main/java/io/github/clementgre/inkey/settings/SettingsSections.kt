@@ -10,6 +10,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -18,14 +19,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import android.content.ClipData
-import androidx.lifecycle.compose.LifecycleResumeEffect
-import io.github.clementgre.inkey.suggest.PhoneModel
+import android.content.Context
 import io.github.clementgre.inkey.suggest.Suggestions
 import android.content.ClipboardManager
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.clementgre.inkey.core.SentenceEndings
 import io.github.clementgre.inkey.core.Dir
 import io.github.clementgre.inkey.core.Gesture
 import io.github.clementgre.inkey.core.INKEY_6X4
@@ -34,7 +33,6 @@ import io.github.clementgre.inkey.core.ShiftState
 import io.github.clementgre.inkey.ime.SiteBridge
 import io.github.clementgre.inkey.ui.KeyHandler
 import io.github.clementgre.inkey.ui.KeyView
-import io.github.clementgre.inkey.voice.NanoCleanup
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
@@ -44,7 +42,9 @@ import io.github.clementgre.inkey.relay.RelayApi
 import io.github.clementgre.inkey.relay.RelayStore
 import io.github.clementgre.inkey.ui.InkeyColors
 import io.github.clementgre.inkey.voice.ParakeetModel
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -106,11 +106,15 @@ fun RelaySection() {
 @Composable
 fun ParakeetDownload() {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var installed by remember { mutableStateOf(ParakeetModel.isInstalled(context)) }
-    var progress by remember { mutableStateOf<Float?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
+    val download = ParakeetDownloader
+    var installed by remember(download.finished) { mutableStateOf(ParakeetModel.isInstalled(context)) }
 
+    val p = download.progress
+    if (p != null) {
+        Text("Downloading… ${(p * 100).toInt()} %  Keep Inkey open.", color = InkeyColors.Text, fontSize = 14.sp)
+        LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth())
+        return
+    }
     if (installed) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Parakeet v3 is installed (about 640 MB).", color = InkeyColors.Text, fontSize = 14.sp, modifier = Modifier.weight(1f))
@@ -121,25 +125,37 @@ fun ParakeetDownload() {
         }
         return
     }
-    val p = progress
-    if (p != null) {
-        Text("Downloading… ${(p * 100).toInt()} %  Keep this screen open.", color = InkeyColors.Text, fontSize = 14.sp)
-        LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth())
-        return
-    }
     Text("The model is about 490 MB to download. Use Wi-Fi.", color = InkeyColors.Hint, fontSize = 14.sp)
-    Button(onClick = {
+    Button(onClick = { download.start(context) }) { Text("Download Parakeet") }
+    download.error?.let { Text(it, color = InkeyColors.Recording, fontSize = 14.sp) }
+}
+
+/** The download outlives the page that started it: people move between settings pages meanwhile. */
+private object ParakeetDownloader {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    var progress by mutableStateOf<Float?>(null)
+        private set
+    var error by mutableStateOf<String?>(null)
+        private set
+
+    /** Goes up when a download ends, so the page checks again whether the model is there. */
+    var finished by mutableIntStateOf(0)
+        private set
+
+    fun start(context: Context) {
+        if (progress != null) return
+        val app = context.applicationContext
         error = null
         progress = 0f
         scope.launch {
             val result = withContext(Dispatchers.IO) {
-                runCatching { ParakeetModel.download(context) { f -> progress = f } }
+                runCatching { ParakeetModel.download(app) { f -> progress = f } }
             }
+            error = result.exceptionOrNull()?.let { it.message ?: "Download failed" }
             progress = null
-            result.onSuccess { installed = true }.onFailure { error = it.message ?: "Download failed" }
+            finished++
         }
-    }) { Text("Download Parakeet") }
-    error?.let { Text(it, color = InkeyColors.Recording, fontSize = 14.sp) }
+    }
 }
 
 @Composable
@@ -215,61 +231,11 @@ private fun describe(dir: Dir) = when (dir) {
 }
 
 @Composable
-fun NanoSection(enabled: Boolean, language: String, onEnabled: (Boolean) -> Unit) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val nano = remember { NanoCleanup(context) }
-    var status by remember { mutableStateOf<String?>(null) }
-
-    Section("Gemini Nano cleanup (beta)") {
-        Text(
-            "After a dictation, Gemini Nano fixes punctuation, grammar and spelling on the phone, in under 150 words. " +
-                "The raw text shows first; an Original chip undoes the change for 5 seconds. " +
-                "Google documents this for apps on screen, so it may be refused inside a keyboard: the strip then shows the error.",
-            color = InkeyColors.Hint,
-            fontSize = 14.sp,
-        )
-        Toggle("Clean up dictations", enabled, onEnabled)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = {
-                status = "Checking…"
-                scope.launch {
-                    status = runCatching { nano.status(language) }.getOrElse { NanoCleanup.describe(it) }
-                }
-            }) { Text("Check") }
-            TextButton(onClick = {
-                status = "Downloading…"
-                nano.download(language) { error -> status = error ?: "Downloaded" }
-            }) { Text("Download model") }
-            TextButton(onClick = {
-                status = "Running…"
-                scope.launch {
-                    val started = System.currentTimeMillis()
-                    status = runCatching { nano.clean("euh bonjour je voulais te dire que on se voit demain a midi", language) }
-                        .map { "${System.currentTimeMillis() - started} ms: $it" }
-                        .getOrElse { NanoCleanup.describe(it) }
-                }
-            }) { Text("Test") }
-        }
-        status?.let { Text(it, color = InkeyColors.Text, fontSize = 14.sp) }
-    }
-}
-
-@Composable
 fun SuggestionsSection(prefs: KeyboardPrefs, update: (KeyboardPrefs) -> Unit) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val model = remember { PhoneModel(context) }
-    var status by remember { mutableStateOf<String?>(null) }
     var forgotten by remember { mutableStateOf(false) }
-    var last by remember { mutableStateOf(PhoneModel.lastFromKeyboard(context)) }
-    // The keyboard changes it while this screen is open.
-    LifecycleResumeEffect(Unit) {
-        last = PhoneModel.lastFromKeyboard(context)
-        onPauseOrDispose {}
-    }
 
-    Section("Suggestions") {
+    Section(null) {
         Text(
             "The next three words above the keys, in French and English at once. They work offline. " +
                 "Long-press a word to never see it again. A sum like 24*3= gets its result.",
@@ -286,49 +252,6 @@ fun SuggestionsSection(prefs: KeyboardPrefs, update: (KeyboardPrefs) -> Unit) {
             }) { Text(if (forgotten) "Erased" else "Erase learned and removed words") }
         }
         Toggle("Suggest emoji for the word typed", prefs.emojiSuggestions) { update(prefs.copy(emojiSuggestions = it)) }
-    }
-
-    Section("Rewrite (beta)") {
-        Text(
-            "Select text to see Fix, Shorten, Formal and Friendly above the keys. Gemini Nano rewrites only what's selected, on the phone. " +
-                "An Original chip undoes it for 15 seconds.",
-            color = InkeyColors.Hint,
-            fontSize = 14.sp,
-        )
-        Toggle("Offer to rewrite selected text", prefs.rewriteButtons) { update(prefs.copy(rewriteButtons = it)) }
-    }
-
-    Section("Sentence endings (beta)") {
-        Text(
-            "Gemini Nano, the model built into the phone, finishes your sentence when you pause. " +
-                "Everything stays on the phone. Android may refuse it inside a keyboard: the last attempt shows below.",
-            color = InkeyColors.Hint,
-            fontSize = 14.sp,
-        )
-        Toggle("Use Gemini Nano", prefs.sentenceEndings) { update(prefs.copy(sentenceEndings = it)) }
-        if (prefs.sentenceEndings) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = {
-                    status = "Checking…"
-                    scope.launch { status = runCatching { model.status() }.getOrElse { NanoCleanup.describe(it) } }
-                }) { Text("Check") }
-                TextButton(onClick = {
-                    status = "Downloading…"
-                    scope.launch { status = runCatching { model.download() ?: "Downloaded" }.getOrElse { NanoCleanup.describe(it) } }
-                }) { Text("Download model") }
-                TextButton(onClick = {
-                    status = "Running…"
-                    scope.launch {
-                        val started = System.currentTimeMillis()
-                        val text = "Je voulais te dire que"
-                        status = runCatching { SentenceEndings.parse(model.ask(SentenceEndings.prompt(text), 40), text) }
-                            .map { "${System.currentTimeMillis() - started} ms: $text${it ?: " (no useful answer)"}" }
-                            .getOrElse { NanoCleanup.describe(it) }
-                    }
-                }) { Text("Test") }
-            }
-            status?.let { Text(it, color = InkeyColors.Text, fontSize = 14.sp) }
-            last?.let { Text("Last use from the keyboard, $it", color = InkeyColors.Hint, fontSize = 14.sp) }
-        }
+        Toggle("Paste chip after copying", prefs.clipboardChip) { update(prefs.copy(clipboardChip = it)) }
     }
 }

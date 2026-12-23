@@ -35,8 +35,13 @@ Thumb-Key's *Français FrappeFluide (fr+en)* layout is also included and can be 
 - Next words: three suggestions for the next word, or the end of the one being typed, in French and English at once.
   They come from small word models inside the app and learn from what you type, on the phone only.
   Long-press a suggestion to never see it again.
-- Sentence endings (beta, off by default): when you pause, Gemini Nano, the phone's own language model, finishes the sentence.
-- Rewrite (beta): select text, then Fix, Shorten, Formal or Friendly. Gemini Nano replaces the selection, with an undo.
+- Sentence endings (beta, off by default): when you pause, a language model finishes the sentence.
+- Rewrite (beta): select text, then Fix, Shorten, Formal or Friendly, in the language of the text. A single word only gets Fix. The selection is replaced, with an undo.
+- The language model behind these, in this order, each optional:
+  - Claude, with your own API key (stored encrypted), when there's a connection.
+  - Gemma 4 E2B, downloaded once (2.6 GB) and run by Inkey with LiteRT-LM: offline, in every app. It takes over when Claude is slow or out of reach.
+    You choose how long it stays in memory, and the AI page counts how much it ran.
+  - Gemini Nano, on phones that have it. Android refuses it while another app is on screen.
 - Emoji for the word just typed, results of sums like `24*3=`, and your saved texts, in the same strip.
 - Clipboard history (swipe → on the 123 key): the last 30 copies, with pins. Clips that apps mark as sensitive are skipped.
 - Firefox Relay: paste your API key in settings (stored encrypted with the Android Keystore).
@@ -47,9 +52,11 @@ Thumb-Key's *Français FrappeFluide (fr+en)* layout is also included and can be 
   - Android: the system's on-device recogniser (the same one Samsung's keyboard uses), near instant.
   - Parakeet TDT 0.6B v3 (via sherpa-onnx): downloaded once (about 490 MB), fully offline,
     more accurate and handles French and English in one sentence; takes a moment after you stop.
-- Optional French spacing (no-break spaces before : ; ! ?) and Gemini Nano cleanup of dictations (beta).
+- Optional French spacing (no-break spaces before : ; ! ?) and cleanup of dictations by the same language model (beta).
+- Settings are grouped by category: layout and keys, typing, suggestions, text shortcuts, dictation, AI, passwords and aliases.
 - Backspace repeats in two speeds. Emoji panel, haptics, auto-capitalisation, double space → period.
-- Internet is used only for Firefox Relay and the one-time model download.
+- Internet is used only for Firefox Relay, the model downloads, and Claude if you add an API key.
+  With a key, the text to rewrite, clean up or finish is sent to Anthropic, never from password fields or private tabs. Without one, nothing you type leaves the phone.
 
 ## Install
 

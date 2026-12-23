@@ -11,3 +11,7 @@
 -keep class com.google.android.gms.internal.mlkit_genai_common.** { *; }
 -keep class com.google.android.gms.internal.mlkit_genai_prompt.** { *; }
 -dontwarn com.google.mlkit.**
+
+# LiteRT-LM is called from native code through JNI.
+-keep class com.google.ai.edge.litertlm.** { *; }
+-keep class com.google.ai.edge.litert.** { *; }

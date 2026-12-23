@@ -104,7 +104,7 @@ fun Strip(state: KeyboardState, service: InkeyImeService) {
             }
             DictationStatus.Idle -> {
                 if (state.selected && state.notice == null) {
-                    Rewrites(state.rewriting, service::rewriteSelection, service::cancelRewrite) {
+                    Rewrites(state.rewrites, state.rewriting, service::rewriteSelection, service::cancelRewrite) {
                         // Pasting over a selection is common too.
                         state.clip?.let { ClipChips(it, service) }
                     }
@@ -166,7 +166,7 @@ fun Strip(state: KeyboardState, service: InkeyImeService) {
 
 /** Ways to rewrite the selected text; [after] follows them. */
 @Composable
-internal fun RowScope.Rewrites(busy: Boolean, onRewrite: (Rewrite) -> Unit, onCancel: () -> Unit, after: @Composable () -> Unit) {
+internal fun RowScope.Rewrites(offered: List<Rewrite>, busy: Boolean, onRewrite: (Rewrite) -> Unit, onCancel: () -> Unit, after: @Composable () -> Unit) {
     Row(
         Modifier.weight(1f).horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -175,7 +175,7 @@ internal fun RowScope.Rewrites(busy: Boolean, onRewrite: (Rewrite) -> Unit, onCa
         if (busy) {
             Chip(Icons.Outlined.AutoAwesome, "Rewriting… tap to cancel", onClick = onCancel)
         } else {
-            Rewrite.entries.forEachIndexed { i, r -> Chip(if (i == 0) Icons.Outlined.AutoAwesome else null, r.label) { onRewrite(r) } }
+            offered.forEachIndexed { i, r -> Chip(if (i == 0) Icons.Outlined.AutoAwesome else null, r.label) { onRewrite(r) } }
             after()
         }
     }

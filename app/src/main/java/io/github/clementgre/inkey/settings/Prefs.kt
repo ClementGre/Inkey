@@ -3,6 +3,8 @@ package io.github.clementgre.inkey.settings
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import io.github.clementgre.inkey.ai.ClaudeModel
+import io.github.clementgre.inkey.ai.MemoryMode
 import io.github.clementgre.inkey.core.INKEY_6X4
 import org.json.JSONArray
 import org.json.JSONObject
@@ -42,7 +44,7 @@ data class KeyboardPrefs(
     val minSwipeDp: Int = 16,
     /** French typography: no-break spaces before : ; ! ? */
     val frenchSpacing: Boolean = false,
-    /** Clean up dictations with Gemini Nano (on-device proofreading). */
+    /** Clean up dictations with a language model. */
     val nanoCleanup: Boolean = false,
     /** Next words in the strip, from the bundled word models. */
     val wordSuggestions: Boolean = true,
@@ -50,10 +52,16 @@ data class KeyboardPrefs(
     val learnWords: Boolean = true,
     /** Emoji in the strip for the word just typed. */
     val emojiSuggestions: Boolean = true,
-    /** Sentence endings from Gemini Nano. */
+    /** Sentence endings from a language model. */
     val sentenceEndings: Boolean = false,
     /** Rewrite buttons in the strip when text is selected. */
     val rewriteButtons: Boolean = true,
+    /** Which Claude model answers when there's an API key. */
+    val cloudModel: String = ClaudeModel.HAIKU.id,
+    /** Sentence endings may use Claude: it then gets the text around the cursor at each pause. */
+    val cloudEndings: Boolean = true,
+    /** How long the phone's model stays loaded, a [MemoryMode] id. Null until chosen: it then depends on the phone. */
+    val memoryMode: String? = null,
 ) {
     /** The manual padding, resolving the "¾ of a row" default. */
     val manualBottomPaddingDp: Int get() = if (bottomPaddingDp < 0) keyHeightDp * 3 / 4 else bottomPaddingDp
@@ -70,6 +78,8 @@ data class KeyboardPrefs(
         val DICTATION_LANGUAGES = listOf("fr-FR" to "Français", "en-US" to "English")
     }
 }
+
+fun KeyboardPrefs.memory(context: Context): MemoryMode = MemoryMode.of(memoryMode) ?: MemoryMode.default(context)
 
 object Prefs {
     private const val FILE = "inkey"
@@ -101,6 +111,9 @@ object Prefs {
             emojiSuggestions = p.getBoolean("emojiSuggestions", d.emojiSuggestions),
             sentenceEndings = p.getBoolean("sentenceEndings", d.sentenceEndings),
             rewriteButtons = p.getBoolean("rewriteButtons", d.rewriteButtons),
+            cloudModel = ClaudeModel.of(p.getString("cloudModel", null)).id,
+            cloudEndings = p.getBoolean("cloudEndings", d.cloudEndings),
+            memoryMode = p.getString("memoryMode", null),
         )
     }
 
@@ -127,6 +140,9 @@ object Prefs {
             putBoolean("emojiSuggestions", prefs.emojiSuggestions)
             putBoolean("sentenceEndings", prefs.sentenceEndings)
             putBoolean("rewriteButtons", prefs.rewriteButtons)
+            putString("cloudModel", prefs.cloudModel)
+            putBoolean("cloudEndings", prefs.cloudEndings)
+            putString("memoryMode", prefs.memoryMode)
         }
     }
 

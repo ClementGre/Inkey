@@ -2,8 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <!-- Only for Firefox Relay and the one-time speech model download. Nothing you type is sent. -->
+    <!-- For Firefox Relay, model downloads, and Claude if you add an API key: only then does text leave the phone. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- To skip Claude when there's no connection. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.VIBRATE" />
 
     <queries>
@@ -15,10 +17,15 @@
     </queries>
 
     <application
+        android:dataExtractionRules="@xml/backup"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.Inkey">
+
+        <!-- The graphics chip, for the downloaded writing model. -->
+        <uses-native-library android:name="libvndksupport.so" android:required="false" />
+        <uses-native-library android:name="libOpenCL.so" android:required="false" />
 
         <activity
             android:name=".settings.SettingsActivity"
