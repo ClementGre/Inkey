@@ -305,6 +305,8 @@ private fun DictationSection(prefs: KeyboardPrefs, update: (KeyboardPrefs) -> Un
         } else {
             ParakeetDownload()
         }
+        Toggle("Write numbers in digits", prefs.dictationDigits) { update(prefs.copy(dictationDigits = it)) }
+        Hint("For example 15h30, 23 décembre or 20 %. Words that may not be a number, like \"un\" or \"deux ou trois\", stay as they are.")
     }
 }
 

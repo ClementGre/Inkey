@@ -56,6 +56,7 @@ import io.github.clementgre.inkey.core.KeyAction
 import io.github.clementgre.inkey.core.ShiftState
 import io.github.clementgre.inkey.ai.Ai
 import io.github.clementgre.inkey.core.DictationCleanup
+import io.github.clementgre.inkey.core.SpokenNumbers
 import io.github.clementgre.inkey.core.Rewrite
 import io.github.clementgre.inkey.core.ShortcutCompletions
 import io.github.clementgre.inkey.core.AppSite
@@ -860,8 +861,12 @@ class InkeyImeService :
         if (state.prefs.nanoCleanup) ai.warmUp(suggestions.mayLeavePhone)
     }
 
-    private fun shape(text: String): String {
-        val t = text.trim()
+    private fun digits(text: String) = if (state.prefs.dictationDigits) SpokenNumbers.toDigits(text) else text
+
+    /** The same for live and final text, so that nothing changes form when the dictation stops. */
+    private fun shape(text: String): String = placed(digits(text.trim()))
+
+    private fun placed(t: String): String {
         if (t.isEmpty()) return ""
         return dictationPrefix + if (dictationCapitalize) t.replaceFirstChar { it.titlecase() } else t
     }
@@ -886,21 +891,23 @@ class InkeyImeService :
         state.dictation = DictationStatus.Idle
         updateSuggestions()
         runAfterDictation()
-        if (text.isNotBlank() && state.prefs.nanoCleanup) cleanUp(text)
+        if (text.isNotBlank() && state.prefs.nanoCleanup) cleanUp(text, spoken = placed(raw.trim()).trimStart())
     }
 
     /**
      * Second pass with a language model: the raw text is already in the field; if it's still right
      * before the cursor when the cleaned version arrives, swap it, and offer "Original" to undo.
+     * The model gets the words as [spoken] and writes the digits itself, so that it can do better than
+     * the rules behind the [text] in the field.
      */
-    private fun cleanUp(text: String) {
+    private fun cleanUp(text: String, spoken: String) {
         val body = text.trimStart()
-        if (body.split(Regex("\\s+")).size > NanoCleanup.MAX_WORDS) return
+        if (spoken.split(Regex("\\s+")).size > NanoCleanup.MAX_WORDS) return
         val prefix = text.dropLast(body.length)
         state.notice = "Cleaning up…"
         lifecycleScope.launch {
             val started = SystemClock.elapsedRealtime()
-            val result = runCatching { cleaned(body) }
+            val result = runCatching { cleaned(body, spoken) }
             val ms = SystemClock.elapsedRealtime() - started
             result.onFailure {
                 state.notice = Ai.describe(it)
@@ -925,11 +932,15 @@ class InkeyImeService :
         }
     }
 
-    private suspend fun cleaned(text: String): String {
-        val request = Ai.Request(DictationCleanup.prompt(text), CLEANUP_TOKENS, whole = true, mayLeave = suggestions.mayLeavePhone, patienceMs = 6_000)
-        // Gemini Nano has a mode made for dictations, and answers with the text itself.
-        val answer = ai.ask(request, state.prefs) { nano.clean(text, state.prefs.dictationLanguage) }
-        return DictationCleanup.parse(answer, text) ?: text
+    private suspend fun cleaned(shown: String, spoken: String): String {
+        val prompt = DictationCleanup.prompt(spoken, state.prefs.dictationDigits)
+        val request = Ai.Request(prompt, CLEANUP_TOKENS, whole = true, mayLeave = suggestions.mayLeavePhone, patienceMs = 6_000)
+        // Gemini Nano has a mode made for dictations, and answers with the text itself. It takes no
+        // instructions, so it gets the digits already written.
+        val answer = ai.ask(request, state.prefs) { nano.clean(shown, state.prefs.dictationLanguage) }
+        val clean = DictationCleanup.parse(answer, spoken) ?: return shown
+        // A small model may ignore the instruction: don't let the digits turn back into words.
+        return if (shown.any { it.isDigit() } && clean.none { it.isDigit() }) digits(clean) else clean
     }
 
     /** Puts the raw dictation back in place of the cleaned-up one. */
