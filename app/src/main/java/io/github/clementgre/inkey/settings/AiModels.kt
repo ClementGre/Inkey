@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -21,13 +20,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import io.github.clementgre.inkey.ai.Ai
-import io.github.clementgre.inkey.ai.ClaudeModel
-import io.github.clementgre.inkey.ai.CloudKey
 import io.github.clementgre.inkey.ai.LocalModelFile
 import io.github.clementgre.inkey.ai.LocalModelFile.State
 import io.github.clementgre.inkey.ai.LocalUsage
@@ -42,7 +38,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Where the AI features get their answers: the downloaded model, Claude, Gemini Nano. */
+/** Where the AI features get their answers: an online model, the downloaded one, Gemini Nano. */
 @Composable
 fun AiModels(prefs: KeyboardPrefs, update: (KeyboardPrefs) -> Unit) {
     val context = LocalContext.current
@@ -73,13 +69,13 @@ fun AiModels(prefs: KeyboardPrefs, update: (KeyboardPrefs) -> Unit) {
 
     Section("Which model answers") {
         Hint(
-            "Claude first if you add an API key, then the model on this phone if there's no connection or Claude is slow. " +
+            "An online model first if you add an API key, then the model on this phone if there's no connection or the answer is slow. " +
                 "Without either, Gemini Nano is asked, but Android refuses it while another app is on screen.",
         )
         last?.let { Text("Last request, $it", color = InkeyColors.Text, fontSize = 14.sp) }
     }
     LocalModelSection(prefs, update) { test(Ai.GEMMA) }
-    ClaudeSection(prefs, update) { test(Ai.CLAUDE) }
+    CloudSection(ai, prefs, update) { test(Ai.CLOUD) }
     GeminiNanoSection(nano) { test(Ai.NANO) }
 }
 
@@ -200,62 +196,6 @@ internal fun LocalModelContent(
 }
 
 @Composable
-private fun ClaudeSection(prefs: KeyboardPrefs, update: (KeyboardPrefs) -> Unit, test: suspend () -> String) {
-    val context = LocalContext.current
-    val key = remember { CloudKey(context) }
-    var hasKey by remember { mutableStateOf(key.isSet) }
-    ClaudeContent(
-        hasKey = hasKey,
-        prefs = prefs,
-        update = update,
-        save = {
-            key.value = it
-            hasKey = key.isSet
-        },
-        test = test,
-    )
-}
-
-@Composable
-internal fun ClaudeContent(hasKey: Boolean, prefs: KeyboardPrefs, update: (KeyboardPrefs) -> Unit, save: (String?) -> Unit, test: suspend () -> String) {
-    var input by remember { mutableStateOf("") }
-    Section("Claude, with your API key") {
-        Hint(
-            "Optional, and paid by use on your Anthropic account. The text to rewrite, clean up or finish is sent to Anthropic. " +
-                "Password fields and private tabs are never sent.",
-        )
-        if (!hasKey) {
-            OutlinedTextField(
-                value = input,
-                onValueChange = { input = it.trim() },
-                label = { Text("Claude API key") },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Hint("Create one at platform.claude.com. It's stored encrypted on this phone.")
-            Button(enabled = input.isNotEmpty(), onClick = {
-                save(input)
-                input = ""
-            }) { Text("Save") }
-            return@Section
-        }
-        val model = ClaudeModel.of(prefs.cloudModel)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ClaudeModel.entries.forEach {
-                FilterChip(selected = it == model, onClick = { update(prefs.copy(cloudModel = it.id)) }, label = { Text(it.label) })
-            }
-        }
-        Hint("${model.note}.")
-        Toggle("Use Claude to finish my sentences", prefs.cloudEndings) { update(prefs.copy(cloudEndings = it)) }
-        Hint("This sends the text before the cursor each time you pause. Turn it off to keep that on the phone.")
-        TestRow(test) {
-            TextButton(onClick = { save(null) }) { Text("Remove key") }
-        }
-    }
-}
-
-@Composable
 private fun GeminiNanoSection(model: PhoneModel, test: suspend () -> String) {
     val scope = rememberCoroutineScope()
     var status by remember { mutableStateOf<String?>(null) }
@@ -277,7 +217,7 @@ private fun GeminiNanoSection(model: PhoneModel, test: suspend () -> String) {
 
 /** A Test button with [others] next to it, and the answer below. */
 @Composable
-private fun TestRow(test: suspend () -> String, others: @Composable () -> Unit) {
+internal fun TestRow(test: suspend () -> String, others: @Composable () -> Unit) {
     val scope = rememberCoroutineScope()
     var running by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }

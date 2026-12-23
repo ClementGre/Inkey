@@ -1,10 +1,8 @@
 package io.github.clementgre.inkey.ai
 
-import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
-import androidx.core.content.edit
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -39,21 +37,4 @@ class KeyVault(private val alias: String) {
         cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, bytes, 0, 12))
         String(cipher.doFinal(bytes, 12, bytes.size - 12))
     }.getOrNull()
-}
-
-/** The person's Claude API key, encrypted. */
-class CloudKey(context: Context) {
-    private val prefs = context.getSharedPreferences("inkey_cloud", Context.MODE_PRIVATE)
-    private val vault = KeyVault("inkey_cloud_key")
-
-    val isSet get() = prefs.contains("key")
-
-    /** Changes with every new key, without revealing it. */
-    val stamp: String? get() = prefs.getString("key", null)
-
-    var value: String?
-        get() = stamp?.let { vault.decrypt(it) }
-        set(value) = prefs.edit {
-            if (value.isNullOrBlank()) remove("key") else putString("key", vault.encrypt(value.trim()))
-        }
 }

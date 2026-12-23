@@ -113,7 +113,8 @@ dependencies {
     // Reply suggestions and sentence endings (Gemini Nano)
     implementation("com.google.mlkit:genai-prompt:1.0.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-guava:1.10.2")
-    // Writing model run by the app (Gemma), and Claude with the person's own API key
+    // Writing model run by the app (Gemma), and the online ones with the person's own API key
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.21.0")
     implementation("com.anthropic:anthropic-java:3.24.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 }
