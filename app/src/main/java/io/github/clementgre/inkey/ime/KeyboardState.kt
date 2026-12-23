@@ -10,6 +10,7 @@ import io.github.clementgre.inkey.core.ClipSnippets
 import io.github.clementgre.inkey.core.INKEY_6X4
 import io.github.clementgre.inkey.core.Layout
 import io.github.clementgre.inkey.core.PageKind
+import io.github.clementgre.inkey.core.Rewrite
 import io.github.clementgre.inkey.core.ShiftState
 import io.github.clementgre.inkey.core.ShortcutCompletions
 import io.github.clementgre.inkey.relay.RelayAlias
@@ -68,6 +69,8 @@ class KeyboardState {
     var relay by mutableStateOf<RelayBar?>(null)
 
     /** A short message shown in the strip, e.g. after switching the dictation language. */
+    /** The rewrites that make sense for the selected text. */
+    var rewrites by mutableStateOf<List<Rewrite>>(Rewrite.entries)
     var notice by mutableStateOf<String?>(null)
 
     /** Recently typed emoji, newest first, shown in the strip on the emoji page. */

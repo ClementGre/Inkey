@@ -12,7 +12,9 @@ object SentenceEndings {
     }
 
     fun prompt(textBefore: String): String = buildString {
-        append("You finish sentences on a phone keyboard. Continue the text below, in its language and tone, ")
+        val language = Language.of(textBefore)
+        append("You finish sentences on a phone keyboard. Continue the text below, in ")
+        append(if (language == null) "its language" else language.label).append(" and in its tone, ")
         append("up to the end of the sentence, in 10 words at most. ")
         append("Write only the words that come next, without repeating the text.\n\n")
         append("Text: ").append(textBefore)
@@ -26,7 +28,7 @@ object SentenceEndings {
         val repeated = (sentence.length downTo MIN_REPEAT).firstOrNull { line.startsWith(sentence.takeLast(it), ignoreCase = true) } ?: 0
         val rest = line.drop(repeated)
         val text = rest.trim().removePrefix("…").removePrefix("...").trim()
-        if (text.isEmpty() || text.length > MAX_ENDING) return null
+        if (text.isEmpty() || text.length > MAX_ENDING || Language.changed(textBefore, text)) return null
         val last = textBefore.lastOrNull()
         val tight = last == null || last.isWhitespace() || last == '\'' || last == '’' || text[0] in ".,)" ||
             (repeated > 0 && !rest[0].isWhitespace())

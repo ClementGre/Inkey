@@ -10,7 +10,7 @@ import io.github.clementgre.inkey.ui.InkeyColors
 fun AiSections(prefs: KeyboardPrefs, update: (KeyboardPrefs) -> Unit) {
     Section("What it does") {
         Toggle("Offer to rewrite selected text", prefs.rewriteButtons) { update(prefs.copy(rewriteButtons = it)) }
-        Hint("Select text to see Fix, Shorten, Formal and Friendly above the keys. An Original chip undoes it for 15 seconds.")
+        Hint("Select text to see Fix, Shorten, Formal and Friendly above the keys, or just Fix for a single word. An Original chip undoes it for 15 seconds.")
         Toggle("Clean up dictations", prefs.nanoCleanup) { update(prefs.copy(nanoCleanup = it)) }
         Hint("Fixes punctuation, grammar and spelling after a dictation of up to 150 words. An Original chip undoes it for 5 seconds.")
         Toggle("Finish my sentences", prefs.sentenceEndings) { update(prefs.copy(sentenceEndings = it)) }

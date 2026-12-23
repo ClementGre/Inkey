@@ -1,6 +1,8 @@
 package io.github.clementgre.inkey.settings
 
+import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Button
@@ -28,7 +30,10 @@ import io.github.clementgre.inkey.ai.ClaudeModel
 import io.github.clementgre.inkey.ai.CloudKey
 import io.github.clementgre.inkey.ai.LocalModelFile
 import io.github.clementgre.inkey.ai.LocalModelFile.State
+import io.github.clementgre.inkey.ai.LocalUsage
+import io.github.clementgre.inkey.ai.MemoryMode
 import io.github.clementgre.inkey.core.Rewrite
+import io.github.clementgre.inkey.core.UsageLog
 import io.github.clementgre.inkey.suggest.PhoneModel
 import io.github.clementgre.inkey.ui.InkeyColors
 import io.github.clementgre.inkey.voice.NanoCleanup
@@ -73,7 +78,7 @@ fun AiModels(prefs: KeyboardPrefs, update: (KeyboardPrefs) -> Unit) {
         )
         last?.let { Text("Last request, $it", color = InkeyColors.Text, fontSize = 14.sp) }
     }
-    LocalModelSection { test(Ai.GEMMA) }
+    LocalModelSection(prefs, update) { test(Ai.GEMMA) }
     ClaudeSection(prefs, update) { test(Ai.CLAUDE) }
     GeminiNanoSection(nano) { test(Ai.NANO) }
 }
@@ -81,8 +86,13 @@ fun AiModels(prefs: KeyboardPrefs, update: (KeyboardPrefs) -> Unit) {
 private const val SAMPLE = "je voulait te dire que on se voit demain a midi"
 
 @Composable
-private fun LocalModelSection(test: suspend () -> String) {
+private fun LocalModelSection(prefs: KeyboardPrefs, update: (KeyboardPrefs) -> Unit, test: suspend () -> String) {
     val context = LocalContext.current
+    var usage by remember { mutableStateOf(usageWords(context)) }
+    LifecycleResumeEffect(Unit) {
+        usage = usageWords(context)
+        onPauseOrDispose {}
+    }
     var state by remember { mutableStateOf(LocalModelFile.state(context)) }
     var error by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(state) {
@@ -109,12 +119,38 @@ private fun LocalModelSection(test: suspend () -> String) {
             LocalModelFile.delete(context)
             state = LocalModelFile.state(context)
         },
-        test = test,
+        memory = prefs.memory(context),
+        setMemory = { update(prefs.copy(memoryMode = it.id)) },
+        usage = usage,
+        test = { test().also { usage = usageWords(context) } },
     )
 }
 
+/** What the model used, in words, or null if it never ran this week. */
+private fun usageWords(context: Context): String? {
+    val week = LocalUsage.lastWeek(context)
+    if (week.runs == 0) return null
+    val battery = LocalUsage.batteryWh(context)
+    fun words(u: UsageLog.Usage): String {
+        val percent = u.batteryPercent(battery)
+        val share = if (percent < 0.1) "under 0.1 %" else "about ${"%.1f".format(percent)} %"
+        val time = if (u.ms < 60_000) "${(u.ms + 500) / 1000} s" else "${u.ms / 60_000} min ${u.ms / 1000 % 60} s"
+        return "${u.runs} ${if (u.runs == 1) "answer" else "answers"}, $time of computing, $share of a full battery"
+    }
+    return "Today: ${words(LocalUsage.today(context))}.\nLast 7 days: ${words(week)}."
+}
+
 @Composable
-internal fun LocalModelContent(state: State, error: String?, download: () -> Unit, delete: () -> Unit, test: suspend () -> String) {
+internal fun LocalModelContent(
+    state: State,
+    error: String?,
+    download: () -> Unit,
+    delete: () -> Unit,
+    memory: MemoryMode,
+    setMemory: (MemoryMode) -> Unit,
+    usage: String?,
+    test: suspend () -> String,
+) {
     Section("Model on this phone") {
         Hint("Gemma 4 E2B, by Google, run by Inkey itself: it works offline and in every app, and your text stays on the phone.")
         when (state) {
@@ -133,8 +169,21 @@ internal fun LocalModelContent(state: State, error: String?, download: () -> Uni
                 TextButton(onClick = delete) { Text("Cancel") }
             }
             State.Checking -> Text("Checking the file…", color = InkeyColors.Text, fontSize = 14.sp)
-            State.Installed -> TestRow(test, "The first answer takes longer: the model has to load.") {
-                TextButton(onClick = delete) { Text("Delete") }
+            State.Installed -> {
+                Text("Keep it in memory", color = InkeyColors.Text, fontSize = 16.sp)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MemoryMode.entries.forEach {
+                        FilterChip(selected = it == memory, onClick = { setMemory(it) }, label = { Text(it.label) })
+                    }
+                }
+                Hint(memory.note)
+                usage?.let {
+                    Text(it, color = InkeyColors.Text, fontSize = 14.sp)
+                    Hint("The battery share is a rough estimate: it assumes the chip draws ${UsageLog.WATTS.toInt()} W while computing.")
+                }
+                TestRow(test) {
+                    TextButton(onClick = delete) { Text("Delete") }
+                }
             }
         }
         (error ?: (state as? State.Failed)?.reason)?.let { Text(it, color = InkeyColors.Recording, fontSize = 14.sp) }
@@ -219,7 +268,7 @@ private fun GeminiNanoSection(model: PhoneModel, test: suspend () -> String) {
 
 /** A Test button with [others] next to it, and the answer below. */
 @Composable
-private fun TestRow(test: suspend () -> String, note: String? = null, others: @Composable () -> Unit) {
+private fun TestRow(test: suspend () -> String, others: @Composable () -> Unit) {
     val scope = rememberCoroutineScope()
     var running by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
@@ -234,6 +283,5 @@ private fun TestRow(test: suspend () -> String, note: String? = null, others: @C
         }) { Text("Test") }
         others()
     }
-    note?.let { Hint(it) }
     result?.let { Text(it, color = InkeyColors.Text, fontSize = 14.sp) }
 }

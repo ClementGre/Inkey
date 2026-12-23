@@ -8,6 +8,7 @@ import android.text.format.DateFormat
 import androidx.core.content.edit
 import com.anthropic.errors.AnthropicException
 import io.github.clementgre.inkey.settings.KeyboardPrefs
+import io.github.clementgre.inkey.settings.memory
 import io.github.clementgre.inkey.voice.NanoCleanup
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -30,6 +31,7 @@ class Ai(private val context: Context) {
 
     /** [nano] asks Gemini Nano the same thing its own way. [only] tests a single model. Throws when every model fails. */
     suspend fun ask(request: Request, prefs: KeyboardPrefs, only: String? = null, nano: suspend () -> String): String {
+        local.memory = prefs.memory(context)
         val started = SystemClock.elapsedRealtime()
         val failures = mutableListOf<String>()
         try {
@@ -90,6 +92,12 @@ class Ai(private val context: Context) {
         if (local.isInstalled && !(key.isSet && mayLeave && isOnline())) local.warmUp()
     }
 
+    /** The keyboard opened: in the "Always ready" mode, the model loads now unless memory is short. */
+    fun keepReady(prefs: KeyboardPrefs) {
+        local.memory = prefs.memory(context)
+        if (prefs.rewriteButtons || prefs.nanoCleanup || prefs.sentenceEndings) local.keepReady()
+    }
+
     /** Installs the model if its download ended while the settings were closed. */
     fun finishDownload(scope: CoroutineScope) {
         scope.launch(Dispatchers.IO) { LocalModelFile.finish(context) }
@@ -107,6 +115,7 @@ class Ai(private val context: Context) {
         local.releaseIfIdle()
     }
 
+    class WrongLanguage : Exception("It came back in another language, nothing was replaced")
     class NoConnection : Exception("No internet connection")
     class KeyUnreadable : Exception("The Claude API key can't be read, enter it again")
 
@@ -122,7 +131,7 @@ class Ai(private val context: Context) {
         fun last(context: Context): String? = log(context).getString(LAST, null)
 
         fun describe(e: Throwable): String = when (e) {
-            is NoConnection, is KeyUnreadable, is TooSlow, is CutShort, is CloudModel.Declined -> e.message.orEmpty()
+            is WrongLanguage, is NoConnection, is KeyUnreadable, is TooSlow, is CutShort, is CloudModel.Declined -> e.message.orEmpty()
             else -> CloudModel.describe(e) ?: NanoCleanup.describe(e)
         }
     }

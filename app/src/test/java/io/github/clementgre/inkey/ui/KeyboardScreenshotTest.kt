@@ -72,7 +72,7 @@ class KeyboardScreenshotTest {
         paparazzi.snapshot {
             Column(Modifier.fillMaxWidth().background(InkeyColors.Background)) {
                 Row(Modifier.fillMaxWidth().height(STRIP_HEIGHT).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (state.selected) Rewrites(state.rewriting, {}, {}) {} else Words(state, noPick)
+                    if (state.selected) Rewrites(state.rewrites, state.rewriting, {}, {}) {} else Words(state, noPick)
                     StripIcon(Icons.Outlined.AlternateEmail, "Firefox Relay") {}
                     StripIcon(Icons.Outlined.Shield, "Bitwarden") {}
                 }

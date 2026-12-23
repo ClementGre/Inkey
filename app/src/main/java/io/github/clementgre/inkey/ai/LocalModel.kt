@@ -1,6 +1,7 @@
 package io.github.clementgre.inkey.ai
 
 import android.annotation.SuppressLint
+import android.app.ActivityManager
 import android.app.DownloadManager
 import android.content.Context
 import android.net.Uri
@@ -137,8 +138,8 @@ object LocalModelFile {
 
 /**
  * Runs the downloaded model inside Inkey with LiteRT-LM, so Android doesn't mind which app is on
- * screen. It takes a lot of memory: loaded when needed, released after [IDLE_MS] without use,
- * and shared by the keyboard and the settings so it's never there twice.
+ * screen. It takes a lot of memory: how long it stays there is up to [memory], and it leaves anyway
+ * when Android runs short. The keyboard and the settings share it, so it's never there twice.
  */
 class LocalModel private constructor(private val context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -149,11 +150,21 @@ class LocalModel private constructor(private val context: Context) {
 
     val isInstalled get() = LocalModelFile.isInstalled(context)
 
+    @Volatile var memory = MemoryMode.BALANCED
+
     /** Loads the model ahead of a likely request: it can take several seconds. */
     fun warmUp() {
         if (!isInstalled) return
         scope.launch { runCatching { lock.withLock { loaded() } }.onFailure { Log.e(TAG, "Couldn't load the model", it) } }
     }
+
+    /** Loads the model if it's meant to stay loaded. */
+    fun keepReady() {
+        if (memory == MemoryMode.ALWAYS && engine == null && !isMemoryLow()) warmUp()
+    }
+
+    private fun isMemoryLow() = ActivityManager.MemoryInfo()
+        .also { context.getSystemService(ActivityManager::class.java).getMemoryInfo(it) }.lowMemory
 
     /** Throws [CutShort] if the answer didn't fit and [whole] is needed. */
     suspend fun ask(prompt: String, maxTokens: Int, whole: Boolean): String = withContext(Dispatchers.IO) {
@@ -163,28 +174,29 @@ class LocalModel private constructor(private val context: Context) {
                 maxOutputToken = maxTokens,
                 thinkingConfig = ThinkingConfig(enableThinking = false),
             )
+            val started = SystemClock.elapsedRealtime()
             loaded().createConversation(config).use { conversation ->
                 val text = StringBuilder()
-                var end: String? = null
+                var parts = 0
                 var done = false
                 try {
                     conversation.sendMessageStream(prompt).collect { part ->
                         part.contents.contents.forEach { if (it is Content.Text) text.append(it.text) }
-                        part.finishReason?.let { end = it }
+                        parts++
                     }
                     done = true
                 } finally {
                     // The person typed on: stop computing an answer nobody will see.
                     if (!done) runCatching { conversation.cancelProcess() }
                     usedAt = SystemClock.elapsedRealtime()
+                    LocalUsage.add(context, usedAt - started)
                 }
-                if (whole && end.isCutShort()) throw CutShort()
+                // One part per token. The reason LiteRT-LM gives for the end is "stop" even at the limit.
+                if (whole && parts >= maxTokens) throw CutShort()
                 text.toString()
-            }
+            }.also { if (memory == MemoryMode.SAVE) unload() }
         }
     }
-
-    private fun String?.isCutShort() = this != null && (contains("length", true) || contains("max", true))
 
     /** Call with [lock] held. */
     private fun loaded(): Engine {
@@ -228,9 +240,11 @@ class LocalModel private constructor(private val context: Context) {
         if (release?.isActive == true) return
         release = scope.launch {
             while (true) {
-                delay(IDLE_MS / 4)
+                delay(CHECK_MS)
                 val idle = lock.withLock {
-                    (SystemClock.elapsedRealtime() - usedAt > IDLE_MS).also { if (it) unload() }
+                    val unused = SystemClock.elapsedRealtime() - usedAt
+                    val done = engine == null || unused > memory.idleMs || (unused > CHECK_MS && isMemoryLow())
+                    done.also { if (it) unload() }
                 }
                 if (idle) break
             }
@@ -252,7 +266,7 @@ class LocalModel private constructor(private val context: Context) {
 
     companion object {
         private const val TAG = "InkeyLocalModel"
-        private const val IDLE_MS = 120_000L
+        private const val CHECK_MS = 20_000L
         private const val GPU_TRIES = "gpu_tries"
 
         /** Prompt and answer together. The longest rewrite takes about 600 tokens each way. */

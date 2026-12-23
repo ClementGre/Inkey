@@ -222,7 +222,8 @@ class InkeyImeService :
         picked = null
         if (!restarting) state.typedSinceClip = false
         suggestions.onStart(info)
-        updateSelected(info.initialSelStart != info.initialSelEnd)
+        ai.keepReady(state.prefs)
+        updateSelected(info.initialSelEnd - info.initialSelStart)
         updateSuggestions()
         window.window?.decorView?.post { updateNavInset(null) }
         if (state.prefs.voiceEngine == VoiceEngine.PARAKEET) parakeet.warmUp()
@@ -235,7 +236,7 @@ class InkeyImeService :
         state.inline = emptyList()
         state.relay = null
         suggestions.onFinish()
-        updateSelected(false)
+        updateSelected(0)
     }
 
     override fun onUpdateSelection(
@@ -248,7 +249,7 @@ class InkeyImeService :
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         updateAutoShift()
-        updateSelected(newSelStart != newSelEnd)
+        updateSelected(newSelEnd - newSelStart)
         updateSuggestions()
     }
 
@@ -270,9 +271,15 @@ class InkeyImeService :
 
     private var rewriting: Job? = null
 
-    private fun updateSelected(selection: Boolean) {
+    private fun updateSelected(length: Int) {
+        val selection = length != 0
         val offered = selection && state.prefs.rewriteButtons && suggestions.mayRewrite
         if (offered && !state.selected) ai.warmUp(suggestions.mayLeavePhone)
+        // Long selections hold several words: no need to ask the app for them each time a handle moves.
+        if (offered) {
+            val text = if (abs(length) > 40) null else currentInputConnection?.getSelectedText(0)?.toString()
+            state.rewrites = text?.let(Rewrite::offered) ?: Rewrite.entries
+        }
         state.selected = offered
         if (!selection) cancelRewrite()
     }
@@ -848,6 +855,7 @@ class InkeyImeService :
         val engine = if (state.prefs.voiceEngine == VoiceEngine.PARAKEET) parakeet else androidDictation
         dictation = engine
         engine.start(state.prefs.dictationLanguage, dictationListener)
+        if (state.prefs.nanoCleanup) ai.warmUp(suggestions.mayLeavePhone)
     }
 
     private fun shape(text: String): String {

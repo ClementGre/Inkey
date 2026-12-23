@@ -36,10 +36,11 @@ Thumb-Key's *Français FrappeFluide (fr+en)* layout is also included and can be 
   They come from small word models inside the app and learn from what you type, on the phone only.
   Long-press a suggestion to never see it again.
 - Sentence endings (beta, off by default): when you pause, a language model finishes the sentence.
-- Rewrite (beta): select text, then Fix, Shorten, Formal or Friendly. The selection is replaced, with an undo.
+- Rewrite (beta): select text, then Fix, Shorten, Formal or Friendly, in the language of the text. A single word only gets Fix. The selection is replaced, with an undo.
 - The language model behind these, in this order, each optional:
   - Claude, with your own API key (stored encrypted), when there's a connection.
   - Gemma 4 E2B, downloaded once (2.6 GB) and run by Inkey with LiteRT-LM: offline, in every app. It takes over when Claude is slow or out of reach.
+    You choose how long it stays in memory, and the AI page counts how much it ran.
   - Gemini Nano, on phones that have it. Android refuses it while another app is on screen.
 - Emoji for the word just typed, results of sums like `24*3=`, and your saved texts, in the same strip.
 - Clipboard history (swipe → on the 123 key): the last 30 copies, with pins. Clips that apps mark as sensitive are skipped.

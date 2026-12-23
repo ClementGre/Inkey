@@ -6,6 +6,7 @@ import android.util.Log
 import android.view.inputmethod.EditorInfo
 import io.github.clementgre.inkey.ai.Ai
 import io.github.clementgre.inkey.core.EmojiWords
+import io.github.clementgre.inkey.core.Language
 import io.github.clementgre.inkey.core.LearnedWords
 import io.github.clementgre.inkey.core.NgramModel
 import io.github.clementgre.inkey.core.QuickMath
@@ -59,7 +60,12 @@ class Suggestions(
     suspend fun rewrite(text: String, how: Rewrite): String? {
         val prompt = how.prompt(text)
         val request = Ai.Request(prompt, REWRITE_TOKENS, whole = true, mayLeave = mayLeavePhone, patienceMs = 8_000)
-        return Rewrite.parse(ai.ask(request, state.prefs) { model.ask(prompt, REWRITE_TOKENS, whole = true) }, text)
+        // Now and then a model translates anyway: a second try is usually right.
+        repeat(2) {
+            val answer = Rewrite.parse(ai.ask(request, state.prefs) { model.ask(prompt, REWRITE_TOKENS, whole = true) }, text)
+            if (answer == null || !Language.changed(text, answer)) return answer
+        }
+        throw Ai.WrongLanguage()
     }
 
     fun onStart(info: EditorInfo) {
