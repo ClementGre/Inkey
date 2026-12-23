@@ -227,3 +227,22 @@ class FrenchSpacingTest {
 class SkinToneTest {
     @Test fun toneAfterBase() = assertEquals("✌\uD83C\uDFFD", withSkinTones("✌️")[2])
 }
+
+class GestureGuideTest {
+    @Test fun eKeyListsSwipesAndDigit() {
+        val e = GestureGuide.of(INKEY_6X4.main).first { it.name == "e" }
+        assertTrue(GestureGuide.Entry("↑", "é") in e.entries)
+        assertTrue(GestureGuide.Entry("hold", "8") in e.entries)
+    }
+
+    @Test fun enterHoldsClipboard() {
+        val enter = GestureGuide.of(INKEY_6X4.main).first { it.name == "enter" }
+        assertTrue(GestureGuide.Entry("↑", "copy") in enter.entries)
+        assertTrue(GestureGuide.Entry("hold", "new line") in enter.entries)
+    }
+
+    @Test fun spaceBarSlides() {
+        val space = GestureGuide.of(INKEY_6X4.main).first { it.name == "space" }
+        assertEquals(GestureGuide.Entry("slide ↔", "move the cursor"), space.entries.first())
+    }
+}

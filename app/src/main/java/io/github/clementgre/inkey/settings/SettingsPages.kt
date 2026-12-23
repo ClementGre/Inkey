@@ -27,6 +27,7 @@ import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material.icons.outlined.Swipe
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.SettingsBackupRestore
@@ -66,6 +67,7 @@ import io.github.clementgre.inkey.ui.InkeyColors
 /** The categories of the settings menu, in the order they show. */
 enum class SettingsPage(val title: String, val about: String, val icon: ImageVector) {
     KEYBOARD("Layout and keys", "Layout, key height, swipes, vibration", Icons.Outlined.Keyboard),
+    GESTURES("Gesture guide", "Every swipe and long-press, key by key", Icons.Outlined.Swipe),
     TYPING("Typing", "Capitals, periods, French spacing", Icons.Outlined.Edit),
     SUGGESTIONS("Suggestions", "Next words, emoji, paste chip", Icons.Outlined.Lightbulb),
     SHORTCUTS("Text shortcuts", "Saved texts, like @@ for your email", Icons.Outlined.Bolt),
@@ -125,6 +127,7 @@ internal fun SettingsSubpage(page: SettingsPage, prefs: KeyboardPrefs, update: (
                 BottomSpaceSection(prefs, update)
                 TrySection()
             }
+            SettingsPage.GESTURES -> GestureGuideSection(prefs)
             SettingsPage.TYPING -> {
                 TypingSection(prefs, update)
                 TrySection()
