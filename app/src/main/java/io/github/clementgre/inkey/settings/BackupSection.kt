@@ -97,7 +97,7 @@ internal fun BackupContent(
     Section(null) {
         Hint("Saves your settings, text shortcuts and learned words to a file. Restore it after reinstalling Inkey, or on another phone.")
         Hint(
-            "Left out: your Claude and Firefox Relay keys, the Firefox pairing code, the clipboard history and the downloaded models. " +
+            "Left out: your AI and Firefox Relay keys, the Firefox pairing code, the clipboard history and the downloaded models. " +
                 "You'll need to set those up again.",
         )
         Hint("The file isn't encrypted, and it holds words you typed. Keep it somewhere private.")

@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
+import io.github.clementgre.inkey.ai.CloudFormat
 import io.github.clementgre.inkey.ai.LocalModelFile.State
 import io.github.clementgre.inkey.ai.MemoryMode
 import io.github.clementgre.inkey.core.LearnedWords.Entry
@@ -58,7 +59,7 @@ class SettingsScreenshotTest {
     @Test fun aiModelsMissing() = shot {
         Column {
             LocalModelContent(State.Missing, null, {}, {}, MemoryMode.BALANCED, {}, null) { "" }
-            ClaudeContent(hasKey = false, KeyboardPrefs(), {}, {}) { "" }
+            CloudContent(null, true, {}, { _, _, _ -> }, {}, {}) { "" }
         }
     }
 
@@ -70,11 +71,12 @@ class SettingsScreenshotTest {
         }
     }
 
+    @Test fun aiOnlineModel() = shot { CloudContent(Provider(CloudFormat.OPENAI, "api.mistral.ai", "mistral-small-latest"), true, {}, { _, _, _ -> }, {}, {}) { "" } }
+
     @Test fun aiModelsReady() = shot {
         Column {
             LocalModelContent(State.Downloading(0.42f, waiting = false, mobile = false), null, {}, {}, MemoryMode.BALANCED, {}, null) { "" }
             LocalModelContent(State.Installed, null, {}, {}, MemoryMode.ALWAYS, {}, "Today: 12 answers, 41 s of computing, about 0.3 % of a full battery.\nLast 7 days: 58 answers, 3 min 20 s of computing, about 1.6 % of a full battery.") { "" }
-            ClaudeContent(hasKey = true, KeyboardPrefs(), {}, {}) { "" }
         }
     }
 }

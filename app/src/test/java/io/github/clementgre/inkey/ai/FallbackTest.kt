@@ -6,7 +6,6 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
@@ -52,16 +51,5 @@ class FallbackTest {
         started.await()
         job.cancelAndJoin()
         assertEquals(listOf("cloud"), tried)
-    }
-
-    @Test fun `only Haiku answers without thinking`() {
-        val haiku = CloudModel.request(ClaudeModel.HAIKU, "Hi", 40)
-        assertTrue(haiku.thinking().get().isDisabled())
-        assertEquals(40L, haiku.maxTokens())
-        for (model in listOf(ClaudeModel.SONNET, ClaudeModel.OPUS)) {
-            val request = CloudModel.request(model, "Hi", 40)
-            assertFalse(request.thinking().isPresent)
-            assertTrue(request.maxTokens() > 1000)
-        }
     }
 }

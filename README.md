@@ -40,8 +40,8 @@ Thumb-Key's *Français FrappeFluide (fr+en)* layout is also included and can be 
 - Sentence endings (beta, off by default): when you pause, a language model finishes the sentence.
 - Rewrite (beta): select text, then Fix, Shorten, Formal or Friendly, in the language of the text. A single word only gets Fix. The selection is replaced, with an undo.
 - The language model behind these, in this order, each optional:
-  - Claude, with your own API key (stored encrypted), when there's a connection.
-  - Gemma 4 E2B, downloaded once (2.6 GB) and run by Inkey with LiteRT-LM: offline, in every app. It takes over when Claude is slow or out of reach.
+  - An online model, with your own API key (stored encrypted), when there's a connection. Any provider or server that speaks the Anthropic or OpenAI format works.
+  - Gemma 4 E2B, downloaded once (2.6 GB) and run by Inkey with LiteRT-LM: offline, in every app. It takes over when the online model is slow or out of reach.
     You choose how long it stays in memory, and the AI page counts how much it ran.
   - Gemini Nano, on phones that have it. Android refuses it while another app is on screen.
 - Emoji for the word just typed, results of sums like `24*3=`, and your saved texts, in the same strip.
@@ -60,8 +60,8 @@ Thumb-Key's *Français FrappeFluide (fr+en)* layout is also included and can be 
 - Backup: save your settings, text shortcuts and learned words to a file, and restore them after a reinstall or on another phone.
   The file is readable text. API keys, the Firefox pairing code, clipboard history and downloaded models are left out.
 - Backspace repeats in two speeds. Emoji panel, haptics, auto-capitalisation, double space → period.
-- Internet is used only for Firefox Relay, the model downloads, and Claude if you add an API key.
-  With a key, the text to rewrite, clean up or finish is sent to Anthropic, never from password fields or private tabs. Without one, nothing you type leaves the phone.
+- Internet is used only for Firefox Relay, the model downloads, and the AI provider you add a key for.
+  With a key, the text to rewrite, clean up or finish is sent to that provider, never from password fields or private tabs. Without one, nothing you type leaves the phone.
 
 ## Install
 

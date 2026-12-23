@@ -6,7 +6,6 @@ import android.net.NetworkCapabilities
 import android.os.SystemClock
 import android.text.format.DateFormat
 import androidx.core.content.edit
-import com.anthropic.errors.AnthropicException
 import io.github.clementgre.inkey.settings.KeyboardPrefs
 import io.github.clementgre.inkey.settings.memory
 import io.github.clementgre.inkey.voice.NanoCleanup
@@ -17,16 +16,16 @@ import kotlinx.coroutines.launch
 import java.util.Date
 
 /**
- * Picks who writes: Claude when the person gave an API key and there's a connection, the downloaded
+ * Picks who writes: the provider the person gave a key for when there's a connection, the downloaded
  * model when there isn't or it's too slow, then Gemini Nano, which Android only allows on screen.
  */
 class Ai(private val context: Context) {
-    private val key = CloudKey(context)
+    private val account = CloudAccount(context)
     private val local = LocalModel.of(context)
     private var cloud: Pair<String, CloudModel>? = null
     private var cloudRestUntil = 0L
 
-    /** Something to write. [mayLeave] is whether the text may go to Claude, [patienceMs] how long Claude gets when another model waits. */
+    /** Something to write. [mayLeave] is whether the text may go to the provider, [patienceMs] how long it gets when another model waits. */
     class Request(val prompt: String, val maxTokens: Int, val whole: Boolean, val mayLeave: Boolean, val patienceMs: Long)
 
     /** [nano] asks Gemini Nano the same thing its own way. [only] tests a single model. Throws when every model fails. */
@@ -37,7 +36,7 @@ class Ai(private val context: Context) {
         try {
             val answer = firstAnswer(attempts(request, prefs, nano, only)) { attempt, e ->
                 failures += "${attempt.name}: ${describe(e)}"
-                if (attempt.name == CLAUDE) restCloud(e)
+                if (attempt.name == CLOUD) restCloud(e)
             }
             val before = if (failures.isEmpty()) "" else " (${failures.joinToString("; ")})"
             remember("${answer.from} answered in ${SystemClock.elapsedRealtime() - started} ms$before")
@@ -52,12 +51,14 @@ class Ai(private val context: Context) {
 
     private fun attempts(request: Request, prefs: KeyboardPrefs, nano: suspend () -> String, only: String?) = buildList {
         val hasLocal = local.isInstalled && only == null
-        val resting = hasLocal && SystemClock.elapsedRealtime() < cloudRestUntil && cloud?.first == key.stamp
-        if (key.isSet && request.mayLeave && !resting) {
+        val resting = hasLocal && SystemClock.elapsedRealtime() < cloudRestUntil && cloud?.first == account.stamp
+        if (account.isSet && (account.isReady || only == CLOUD) && request.mayLeave && !resting) {
             add(
-                Attempt(CLAUDE, if (hasLocal) request.patienceMs else null) {
-                    if (!isOnline()) throw NoConnection()
-                    cloud().ask(ClaudeModel.of(prefs.cloudModel), request.prompt, request.maxTokens, request.whole)
+                Attempt(CLOUD, if (hasLocal) request.patienceMs else null) {
+                    if (!account.isReady) throw NoModel()
+                    // A server at home answers without internet too.
+                    if (!CloudAddress.isPrivate(account.host) && !isOnline()) throw NoConnection()
+                    cloud().ask(account.model, request.prompt, request.maxTokens, request.whole)
                 },
             )
         }
@@ -66,16 +67,16 @@ class Ai(private val context: Context) {
     }.filter { only == null || it.name == only }
 
     private fun cloud(): CloudModel {
-        val stamp = key.stamp ?: throw KeyUnreadable()
+        val stamp = account.stamp ?: throw KeyUnreadable()
         cloud?.let { (known, model) -> if (known == stamp) return model else model.close() }
-        return CloudModel(key.value ?: throw KeyUnreadable()).also { cloud = stamp to it }
+        return CloudModel.of(account.format, account.address, account.key() ?: throw KeyUnreadable()).also { cloud = stamp to it }
     }
 
-    /** Goes straight to the phone's model for a while, instead of waiting for Claude at every request. */
+    /** Goes straight to the phone's model for a while, instead of waiting for the provider at every request. */
     private fun restCloud(e: Exception) {
         val ms = when {
-            CloudModel.lasts(e) -> 600_000L
-            e is TooSlow || e is AnthropicException -> 60_000L
+            e is CloudError && e.lasts -> 600_000L
+            e is TooSlow || e is CloudError -> 60_000L
             else -> return
         }
         cloudRestUntil = SystemClock.elapsedRealtime() + ms
@@ -89,7 +90,7 @@ class Ai(private val context: Context) {
 
     /** Loads the phone's model early when it's the one that will answer. */
     fun warmUp(mayLeave: Boolean) {
-        if (local.isInstalled && !(key.isSet && mayLeave && isOnline())) local.warmUp()
+        if (local.isInstalled && !(account.isReady && mayLeave && isOnline())) local.warmUp()
     }
 
     /** The keyboard opened: in the "Always ready" mode, the model loads now unless memory is short. */
@@ -109,6 +110,9 @@ class Ai(private val context: Context) {
         log(context).edit { putString(LAST, "${DateFormat.getTimeFormat(context).format(Date())}: $outcome") }
     }
 
+    /** The models the saved key can use. */
+    suspend fun cloudModels(): List<String> = cloud().models()
+
     fun close() {
         cloud?.second?.close()
         cloud = null
@@ -117,10 +121,11 @@ class Ai(private val context: Context) {
 
     class WrongLanguage : Exception("It came back in another language, nothing was replaced")
     class NoConnection : Exception("No internet connection")
-    class KeyUnreadable : Exception("The Claude API key can't be read, enter it again")
+    class KeyUnreadable : Exception("The API key can't be read, enter it again")
+    class NoModel : Exception("Choose a model first")
 
     companion object {
-        const val CLAUDE = "Claude"
+        const val CLOUD = "Online model"
         const val GEMMA = "Gemma"
         const val NANO = "Gemini Nano"
         private const val LAST = "last"
@@ -131,8 +136,8 @@ class Ai(private val context: Context) {
         fun last(context: Context): String? = log(context).getString(LAST, null)
 
         fun describe(e: Throwable): String = when (e) {
-            is WrongLanguage, is NoConnection, is KeyUnreadable, is TooSlow, is CutShort, is CloudModel.Declined -> e.message.orEmpty()
-            else -> CloudModel.describe(e) ?: NanoCleanup.describe(e)
+            is WrongLanguage, is NoConnection, is KeyUnreadable, is NoModel, is TooSlow, is CutShort, is CloudError -> e.message.orEmpty()
+            else -> NanoCleanup.describe(e)
         }
     }
 }

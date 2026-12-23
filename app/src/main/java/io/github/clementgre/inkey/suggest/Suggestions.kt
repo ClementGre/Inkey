@@ -47,7 +47,7 @@ class Suggestions(
     /** Whether the field holds ordinary text that a language model may read. */
     val mayRewrite get() = wantsWords && !private
 
-    /** Whether text from this field may be sent to Claude: never from passwords or private tabs. */
+    /** Whether text from this field may be sent to an online model: never from passwords or private tabs. */
     val mayLeavePhone get() = isText && !private
 
     /** The new version of [text], or null when the model has nothing better. Throws when no model answers. */
