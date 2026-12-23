@@ -84,7 +84,7 @@ class AndroidDictation(private val context: Context) : DictationEngine {
         }
 
         override fun onResults(results: Bundle?) {
-            val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: partial
+            val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.ifBlank { null } ?: partial
             stopRecognizer()
             l.onFinal(text)
         }

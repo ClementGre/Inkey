@@ -231,7 +231,7 @@ class InkeyImeService :
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
-        if (dictation != null) cancelDictation()
+        if (dictation != null) stopDictation(keepText = true)
         state.dictation = DictationStatus.Idle
         state.inline = emptyList()
         state.relay = null
@@ -876,7 +876,7 @@ class InkeyImeService :
         val ic = currentInputConnection
         val text = shape(raw)
         if (text.isEmpty()) {
-            ic?.setComposingText("", 1)
+            // Nothing better came: keep the live words that are in the field, if any.
             ic?.finishComposingText()
         } else {
             ic?.commitText(text, 1)
@@ -950,12 +950,14 @@ class InkeyImeService :
         perform(next)
     }
 
-    fun cancelDictation() {
+    fun cancelDictation() = stopDictation(keepText = false)
+
+    private fun stopDictation(keepText: Boolean) {
         dictation?.cancel()
         dictation = null
         afterDictation = null
         currentInputConnection?.let {
-            it.setComposingText("", 1)
+            if (!keepText) it.setComposingText("", 1)
             it.finishComposingText()
         }
         state.dictation = DictationStatus.Idle
