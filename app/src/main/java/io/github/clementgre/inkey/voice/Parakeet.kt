@@ -10,8 +10,10 @@ import com.k2fsa.sherpa.onnx.OfflineModelConfig
 import com.k2fsa.sherpa.onnx.OfflineRecognizer
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
 import com.k2fsa.sherpa.onnx.OfflineTransducerModelConfig
+import io.github.clementgre.inkey.core.EndOfSpeech
 import io.github.clementgre.inkey.core.LiveTranscript
 import io.github.clementgre.inkey.core.SpokenWord
+import io.github.clementgre.inkey.core.lostWords
 import io.github.clementgre.inkey.core.quietestPoint
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
@@ -105,15 +107,15 @@ object ParakeetModel {
  * the person stops: that final pass is what gives the accuracy. While recording, what was said since
  * the last finished sentence is re-transcribed about once a second as a live preview, shown in the
  * field as composing text. [LiveTranscript] decides when a sentence is finished.
+ *
+ * The final pass never loses the words of the preview: see [Session.finalText].
  */
 class ParakeetEngine(private val context: Context) : DictationEngine {
-    @Volatile private var recording = false
-    @Volatile private var cancelled = false
-    private var thread: Thread? = null
+    private var session: Session? = null
     private var recognizer: OfflineRecognizer? = null
     private val lock = Object()
 
-    override val isActive get() = recording
+    override val isActive get() = session?.recording == true
 
     /** Loads the model ahead of time, so the first dictation doesn't wait for it. */
     fun warmUp() {
@@ -124,37 +126,106 @@ class ParakeetEngine(private val context: Context) : DictationEngine {
         recognizer ?: ParakeetModel.recognizer(context).also { recognizer = it }
     }
 
-    @SuppressLint("MissingPermission") // Checked by the caller before starting.
     override fun start(language: String, listener: DictationListener) {
         if (!ParakeetModel.isInstalled(context)) {
             listener.onError("Download the Parakeet model in Inkey settings")
             return
         }
-        recording = true
-        cancelled = false
+        session?.cancel()
         listener.onListening(0f)
-        thread = Thread {
-            val minBuf = AudioRecord.getMinBufferSize(ParakeetModel.SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        session = Session(listener).also { it.start() }
+    }
+
+    override fun finish() {
+        session?.recording = false
+    }
+
+    override fun cancel() {
+        session?.cancel()
+    }
+
+    override fun release() {
+        cancel()
+        synchronized(lock) {
+            recognizer?.release()
+            recognizer = null
+        }
+    }
+
+    private fun transcribe(r: OfflineRecognizer, audio: FloatArray): List<SpokenWord> {
+        val stream = r.createStream()
+        try {
+            stream.acceptWaveform(audio, RATE)
+            r.decode(stream)
+            val result = r.getResult(stream)
+            return SpokenWord.join(result.tokens.toList(), result.timestamps.toList(), result.durations.toList())
+        } finally {
+            stream.release()
+        }
+    }
+
+    /** One dictation, from the start of the recording to its final text. */
+    private inner class Session(private val listener: DictationListener) {
+        @Volatile var recording = true
+        @Volatile private var cancelled = false
+        private val samples = FloatArrayBuilder()
+        private val endOfSpeech = EndOfSpeech(AUTO_STOP_SILENCE_SECONDS)
+
+        // Written by the preview thread, and read once it's done.
+        private val transcript = LiveTranscript()
+        private var locked = 0 // Samples whose text is locked.
+        private var liveText = ""
+
+        fun start() = Thread(::run).start()
+
+        fun cancel() {
+            cancelled = true
+            recording = false
+        }
+
+        private fun run() {
+            val preview = Thread(::previewLoop)
+            try {
+                record(onStarted = preview::start)
+            } catch (e: Exception) {
+                if (!cancelled) listener.onError("Microphone error: ${e.message}")
+                return
+            } finally {
+                recording = false
+            }
+            if (cancelled) return
+            listener.onTranscribing()
+            // A preview still decoding would slow the final pass down: wait for it.
+            preview.join()
+            if (cancelled) return
+            try {
+                val text = finalText(loadedRecognizer())
+                if (!cancelled) listener.onFinal(text)
+            } catch (e: Exception) {
+                if (!cancelled) listener.onError("Transcription failed: ${e.message}")
+            }
+        }
+
+        @SuppressLint("MissingPermission") // Checked by the caller before starting.
+        private fun record(onStarted: () -> Unit) {
+            val minBuf = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
             val rec = AudioRecord(
                 MediaRecorder.AudioSource.VOICE_RECOGNITION,
-                ParakeetModel.SAMPLE_RATE,
+                RATE,
                 AudioFormat.CHANNEL_IN_MONO,
                 AudioFormat.ENCODING_PCM_16BIT,
-                maxOf(minBuf, ParakeetModel.SAMPLE_RATE / 5 * 2),
+                maxOf(minBuf, RATE / 5 * 2),
             )
-            val samples = FloatArrayBuilder()
-            val preview = Thread { previewLoop(samples, listener) }
-            val chunk = ShortArray(ParakeetModel.SAMPLE_RATE / 20) // 50 ms
+            val chunk = ShortArray(RATE / 20) // 50 ms
             var level = 0f
-            var heardSpeech = false
-            var silentMs = 0
             try {
                 rec.startRecording()
                 // Load the model while the person talks, then preview what was said so far.
-                preview.start()
+                onStarted()
                 while (recording) {
                     val n = rec.read(chunk, 0, chunk.size)
-                    if (n <= 0) continue
+                    if (n < 0) throw java.io.IOException("recording stopped ($n)")
+                    if (n == 0) continue
                     var sum = 0.0
                     synchronized(samples) {
                         for (i in 0 until n) {
@@ -166,102 +237,61 @@ class ParakeetEngine(private val context: Context) : DictationEngine {
                     val rms = sqrt(sum / n).toFloat()
                     level = 0.7f * level + 0.3f * (rms * 12f).coerceIn(0f, 1f)
                     listener.onListening(level)
-                    // Stop by itself after a long silence once something was said, or after 2 minutes.
-                    if (rms > 0.02f) {
-                        heardSpeech = true
-                        silentMs = 0
-                    } else {
-                        silentMs += 50
-                    }
-                    if ((heardSpeech && silentMs > AUTO_STOP_SILENCE_MS) || samples.size > ParakeetModel.SAMPLE_RATE * 120) {
-                        recording = false
-                    }
+                    val time = samples.size.toFloat() / RATE
+                    endOfSpeech.onVolume(rms, time)
+                    if (endOfSpeech.isOver(time) || time > MAX_SECONDS) recording = false
                 }
-            } catch (e: Exception) {
-                listener.onError("Microphone error: ${e.message}")
-                return@Thread
             } finally {
-                recording = false
                 runCatching { rec.stop() }
                 rec.release()
             }
-            // A preview still decoding would slow the final pass down: wait for it.
-            preview.join()
-            if (cancelled) return@Thread
-            if (!heardSpeech) {
-                listener.onFinal("")
-                return@Thread
-            }
-            listener.onTranscribing()
-            try {
-                val r = loadedRecognizer()
-                val words = transcribe(r, synchronized(samples) { samples.toArray() })
-                if (!cancelled) listener.onFinal(words.joinToString(" ") { it.text })
-            } catch (e: Exception) {
-                listener.onError("Transcription failed: ${e.message}")
-            }
-        }.also { it.start() }
-    }
-
-    override fun finish() {
-        recording = false
-    }
-
-    private fun transcribe(r: OfflineRecognizer, audio: FloatArray): List<SpokenWord> {
-        val stream = r.createStream()
-        try {
-            stream.acceptWaveform(audio, ParakeetModel.SAMPLE_RATE)
-            r.decode(stream)
-            val result = r.getResult(stream)
-            return SpokenWord.join(result.tokens.toList(), result.timestamps.toList(), result.durations.toList())
-        } finally {
-            stream.release()
         }
-    }
 
-    /**
-     * Live preview: re-transcribes the audio after the locked sentences, back to back, as long as
-     * recording lasts. Each pass takes a fraction of that audio's length, so the preview trails speech
-     * by a second or so, however long the dictation is.
-     */
-    private fun previewLoop(samples: FloatArrayBuilder, listener: DictationListener) {
-        val r = runCatching { loadedRecognizer() }.getOrNull() ?: return
-        val rate = ParakeetModel.SAMPLE_RATE
-        val transcript = LiveTranscript()
-        var locked = 0 // Samples whose text is locked.
-        var lastSize = 0
-        while (recording && !cancelled) {
-            val audio = synchronized(samples) {
-                if (samples.size - lastSize < rate / 2) null else samples.toArray(from = locked)
+        /**
+         * Live preview: re-transcribes the audio after the locked sentences, back to back, as long as
+         * recording lasts. Each pass takes a fraction of that audio's length, so the preview trails
+         * speech by a second or so, however long the dictation is.
+         */
+        private fun previewLoop() {
+            val r = runCatching { loadedRecognizer() }.getOrNull() ?: return
+            var lastSize = 0
+            while (recording && !cancelled) {
+                val audio = synchronized(samples) {
+                    if (samples.size - lastSize < RATE / 2) null else samples.toArray(from = locked)
+                }
+                if (audio == null) {
+                    Thread.sleep(100)
+                    continue
+                }
+                lastSize = locked + audio.size
+                val words = runCatching { transcribe(r, audio) }.getOrNull() ?: return
+                liveText = transcript.textWith(words)
+                if (recording && !cancelled && liveText.isNotEmpty()) listener.onPartial(liveText)
+                endOfSpeech.onTranscribed(words.lastOrNull()?.let { locked.toFloat() / RATE + it.end }, lastSize.toFloat() / RATE)
+                val done = transcript.update(words, audio.size.toFloat() / RATE) { from, to -> quietestPoint(audio, RATE, from, to) }
+                if (done != null) locked += (done * RATE).toInt().coerceIn(0, audio.size)
             }
-            if (audio == null) {
-                Thread.sleep(100)
-                continue
-            }
-            lastSize = locked + audio.size
-            val words = runCatching { transcribe(r, audio) }.getOrNull() ?: return
-            val text = transcript.textWith(words)
-            if (recording && !cancelled && text.isNotEmpty()) listener.onPartial(text)
-            val done = transcript.update(words, audio.size.toFloat() / rate) { from, to -> quietestPoint(audio, rate, from, to) }
-            if (done != null) locked += (done * rate).toInt().coerceIn(0, audio.size)
         }
-    }
 
-    override fun cancel() {
-        cancelled = true
-        recording = false
-    }
-
-    override fun release() {
-        cancel()
-        synchronized(lock) {
-            recognizer?.release()
-            recognizer = null
+        /**
+         * One pass over the whole recording, except when it's too long for that, or when the pass
+         * dropped words that the preview had: then the preview's text, completed to the end.
+         */
+        private fun finalText(r: OfflineRecognizer): String {
+            if (samples.size <= RATE * FULL_PASS_SECONDS) {
+                val full = transcribe(r, samples.toArray()).joinToString(" ") { it.text }
+                if (!lostWords(full, liveText)) return full
+            }
+            val completed = transcript.textWith(transcribe(r, samples.toArray(from = locked)))
+            return if (lostWords(completed, liveText)) liveText else completed
         }
     }
 
     private companion object {
-        const val AUTO_STOP_SILENCE_MS = 4_000
+        const val RATE = ParakeetModel.SAMPLE_RATE
+        const val AUTO_STOP_SILENCE_SECONDS = 4f
+        const val MAX_SECONDS = 600f
+        const val FULL_PASS_SECONDS = 120
     }
 }
 
