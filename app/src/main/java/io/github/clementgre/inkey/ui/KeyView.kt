@@ -195,10 +195,9 @@ private fun KeyLabels(key: Key, shift: ShiftState, enterIcon: ImageVector, activ
             Dir.BOTTOM_RIGHT -> Alignment.BottomEnd
         }
         val isCenter = dir == Dir.CENTER
-        // Side hints on a narrow control key (123, enter) stay small and near the edge, clear of its label.
+        // Side icons on a control key (123, enter) stay small and near the edge, clear of its label.
         val tight = key.style != KeyStyle.LETTER && key.style != KeyStyle.SPACE &&
-            (key.gestures[Dir.LEFT]?.label != null || key.gestures[Dir.RIGHT]?.label != null)
-        val bothSides = key.gestures[Dir.LEFT]?.label != null && key.gestures[Dir.RIGHT]?.label != null
+            (key.gestures[Dir.LEFT]?.label?.icon != null || key.gestures[Dir.RIGHT]?.label?.icon != null)
         val color = when {
             isActive -> InkeyColors.Accent
             isCenter && swiping -> InkeyColors.HintMuted
@@ -218,7 +217,6 @@ private fun KeyLabels(key: Key, shift: ShiftState, enterIcon: ImageVector, activ
             } else {
                 val text = label.text.orEmpty().let { if (gesture.action is KeyAction.Text) shift.apply(it) else it }
                 val size = when {
-                    tight && bothSides && isCenter -> 12.sp
                     tight && !isCenter && !isActive -> 8.sp
                     else -> textSize(key, isCenter, isActive, text)
                 }
