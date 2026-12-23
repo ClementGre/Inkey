@@ -49,9 +49,17 @@ class SettingsScreenshotTest {
         }
     }
 
+    @Test fun aiModelWaiting() = shot {
+        Column {
+            LocalModelContent(State.Downloading(null, waiting = true, mobile = false), null, {}, {}, MemoryMode.BALANCED, {}, null) { "" }
+            LocalModelContent(State.Downloading(0.42f, waiting = true, mobile = false), null, {}, {}, MemoryMode.BALANCED, {}, null) { "" }
+            LocalModelContent(State.Downloading(0.42f, waiting = true, mobile = true), null, {}, {}, MemoryMode.BALANCED, {}, null) { "" }
+        }
+    }
+
     @Test fun aiModelsReady() = shot {
         Column {
-            LocalModelContent(State.Downloading(0.42f, waiting = false), null, {}, {}, MemoryMode.BALANCED, {}, null) { "" }
+            LocalModelContent(State.Downloading(0.42f, waiting = false, mobile = false), null, {}, {}, MemoryMode.BALANCED, {}, null) { "" }
             LocalModelContent(State.Installed, null, {}, {}, MemoryMode.ALWAYS, {}, "Today: 12 answers, 41 s of computing, about 0.3 % of a full battery.\nLast 7 days: 58 answers, 3 min 20 s of computing, about 1.6 % of a full battery.") { "" }
             ClaudeContent(hasKey = true, KeyboardPrefs(), {}, {}) { "" }
         }

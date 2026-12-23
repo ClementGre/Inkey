@@ -111,8 +111,8 @@ private fun LocalModelSection(prefs: KeyboardPrefs, update: (KeyboardPrefs) -> U
     LocalModelContent(
         state = state,
         error = error,
-        download = {
-            error = LocalModelFile.download(context)
+        download = { mobile ->
+            error = LocalModelFile.download(context, mobile)
             state = LocalModelFile.state(context)
         },
         delete = {
@@ -144,7 +144,7 @@ private fun usageWords(context: Context): String? {
 internal fun LocalModelContent(
     state: State,
     error: String?,
-    download: () -> Unit,
+    download: (mobile: Boolean) -> Unit,
     delete: () -> Unit,
     memory: MemoryMode,
     setMemory: (MemoryMode) -> Unit,
@@ -155,18 +155,27 @@ internal fun LocalModelContent(
         Hint("Gemma 4 E2B, by Google, run by Inkey itself: it works offline and in every app, and your text stays on the phone.")
         when (state) {
             State.Missing, is State.Failed -> {
-                Hint("2.6 GB to download from Hugging Face, over Wi-Fi only. You can leave Inkey meanwhile.")
-                Button(onClick = download) { Text("Download") }
+                Hint("2.6 GB to download from Hugging Face, over Wi-Fi unless you allow mobile data. You can leave Inkey meanwhile.")
+                Button(onClick = { download(false) }) { Text("Download") }
             }
             is State.Downloading -> {
                 val percent = state.progress?.let { " ${(it * 100).toInt()} %" }.orEmpty()
-                Text(if (state.waiting) "Waiting for Wi-Fi…$percent" else "Downloading…$percent", color = InkeyColors.Text, fontSize = 14.sp)
+                val waiting = if (state.mobile) "Waiting for a connection…" else "Waiting for Wi-Fi…"
+                Text(if (state.waiting) "$waiting$percent" else "Downloading…$percent", color = InkeyColors.Text, fontSize = 14.sp)
                 if (state.progress != null) {
                     LinearProgressIndicator(progress = { state.progress }, modifier = Modifier.fillMaxWidth())
                 } else {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
-                TextButton(onClick = delete) { Text("Cancel") }
+                val offerMobile = state.waiting && !state.mobile
+                if (offerMobile) {
+                    val restart = if ((state.progress ?: 0f) > 0f) " The download starts again from zero." else ""
+                    Hint("Mobile data would use 2.6 GB of your plan. It pauses while roaming.$restart")
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (offerMobile) Button(onClick = { download(true) }) { Text("Download on mobile data") }
+                    TextButton(onClick = delete) { Text("Cancel") }
+                }
             }
             State.Checking -> Text("Checking the file…", color = InkeyColors.Text, fontSize = 14.sp)
             State.Installed -> {

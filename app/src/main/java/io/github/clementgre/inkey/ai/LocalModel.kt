@@ -41,12 +41,15 @@ object LocalModelFile {
     private const val NAME = "gemma-4-E2B-it.litertlm"
     private const val PART = "$NAME.part"
     private const val DOWNLOAD = "download"
+    private const val MOBILE = "download_mobile"
+    private const val SIZE_BYTES = 2_588_147_712L
     private const val NEEDED_BYTES = 3_200_000_000L
     private val checking = Mutex()
 
     sealed interface State {
         data object Missing : State
-        data class Downloading(val progress: Float?, val waiting: Boolean) : State
+        /** [mobile]: allowed on mobile data too. */
+        data class Downloading(val progress: Float?, val waiting: Boolean, val mobile: Boolean) : State
         data object Checking : State
         data class Failed(val reason: String) : State
         data object Installed : State
@@ -74,25 +77,41 @@ object LocalModelFile {
             return when (status) {
                 DownloadManager.STATUS_SUCCESSFUL -> State.Checking
                 DownloadManager.STATUS_FAILED -> State.Failed("Download failed (${long(DownloadManager.COLUMN_REASON)})")
-                else -> State.Downloading(progress, waiting = status != DownloadManager.STATUS_RUNNING)
+                else -> State.Downloading(progress, waiting = status != DownloadManager.STATUS_RUNNING, mobile = prefs(context).getBoolean(MOBILE, false))
             }
         }
     }
 
-    /** Starts the download, or returns why it can't. */
-    fun download(context: Context): String? {
+    /**
+     * Starts the download, on mobile data too if [mobile], or returns why it can't. Android can't change
+     * the network of a download that's already there, so an unfinished one starts again from zero.
+     */
+    fun download(context: Context, mobile: Boolean): String? {
+        // It may have finished just before the tap.
+        state(context).let { if (it == State.Checking || it == State.Installed) return null }
+        if (mobile && mobileLimit(context) < SIZE_BYTES) return "This phone only downloads files this big over Wi-Fi"
         val dir = dir(context) ?: return "The phone's storage isn't available"
         delete(context)
         if (dir.usableSpace < NEEDED_BYTES) return "Not enough space: the model needs about 3 GB free"
         val request = DownloadManager.Request(Uri.parse(URL))
             .setTitle("Inkey's writing model")
-            .setAllowedOverMetered(false)
+            .setAllowedOverMetered(mobile)
+            .setAllowedOverRoaming(false)
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
             .setDestinationInExternalFilesDir(context, "models", PART)
         val id = manager(context).enqueue(request)
-        prefs(context).edit { putLong(DOWNLOAD, id) }
+        prefs(context).edit {
+            putLong(DOWNLOAD, id)
+            putBoolean(MOBILE, mobile)
+        }
         return null
     }
+
+    /** The biggest download Android lets through on mobile data: some phones set one. */
+    private fun mobileLimit(context: Context) = minOf(
+        DownloadManager.getMaxBytesOverMobile(context) ?: Long.MAX_VALUE,
+        DownloadManager.getRecommendedMaxBytesOverMobile(context) ?: Long.MAX_VALUE,
+    )
 
     /** Checks a finished download and installs it. Returns null when there's nothing wrong. */
     suspend fun finish(context: Context): String? = withContext(Dispatchers.IO) {
@@ -132,7 +151,10 @@ object LocalModelFile {
     private fun forgetDownload(context: Context) {
         val id = prefs(context).getLong(DOWNLOAD, -1)
         if (id >= 0) manager(context).remove(id)
-        prefs(context).edit { remove(DOWNLOAD) }
+        prefs(context).edit {
+            remove(DOWNLOAD)
+            remove(MOBILE)
+        }
     }
 }
 
