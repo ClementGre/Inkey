@@ -1,0 +1,271 @@
+package io.github.clementgre.inkey.ai
+
+import android.annotation.SuppressLint
+import android.app.DownloadManager
+import android.content.Context
+import android.net.Uri
+import android.os.SystemClock
+import android.util.Log
+import androidx.core.content.edit
+import com.google.ai.edge.litertlm.Backend
+import com.google.ai.edge.litertlm.Content
+import com.google.ai.edge.litertlm.ConversationConfig
+import com.google.ai.edge.litertlm.Engine
+import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.SamplerConfig
+import com.google.ai.edge.litertlm.ThinkingConfig
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.IOException
+import java.security.MessageDigest
+import kotlin.coroutines.coroutineContext
+
+/**
+ * The file of Gemma 4 E2B (Apache 2.0), about 2.6 GB. Android's download manager fetches it: it goes
+ * on with the settings closed, and picks up where it stopped when the connection comes back.
+ */
+object LocalModelFile {
+    private const val REVISION = "6e5c4f1e395deb959c494953478fa5cec4b8008f"
+    private const val URL = "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/$REVISION/gemma-4-E2B-it.litertlm"
+    private const val SHA256 = "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c"
+    private const val NAME = "gemma-4-E2B-it.litertlm"
+    private const val PART = "$NAME.part"
+    private const val DOWNLOAD = "download"
+    private const val NEEDED_BYTES = 3_200_000_000L
+    private val checking = Mutex()
+
+    sealed interface State {
+        data object Missing : State
+        data class Downloading(val progress: Float?, val waiting: Boolean) : State
+        data object Checking : State
+        data class Failed(val reason: String) : State
+        data object Installed : State
+    }
+
+    private fun dir(context: Context): File? = context.getExternalFilesDir("models")
+    private fun prefs(context: Context) = context.getSharedPreferences("inkey_ai", Context.MODE_PRIVATE)
+    private fun manager(context: Context) = context.getSystemService(DownloadManager::class.java)
+
+    fun file(context: Context): File? = dir(context)?.let { File(it, NAME) }
+
+    /** The file only gets its final name once its content was checked. */
+    fun isInstalled(context: Context) = file(context)?.isFile == true
+
+    fun state(context: Context): State {
+        if (isInstalled(context)) return State.Installed
+        val id = prefs(context).getLong(DOWNLOAD, -1)
+        if (id < 0) return State.Missing
+        manager(context).query(DownloadManager.Query().setFilterById(id)).use { c ->
+            if (c == null || !c.moveToFirst()) return State.Missing
+            fun long(column: String) = c.getLong(c.getColumnIndexOrThrow(column))
+            val status = long(DownloadManager.COLUMN_STATUS).toInt()
+            val total = long(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
+            val progress = if (total > 0) long(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR).toFloat() / total else null
+            return when (status) {
+                DownloadManager.STATUS_SUCCESSFUL -> State.Checking
+                DownloadManager.STATUS_FAILED -> State.Failed("Download failed (${long(DownloadManager.COLUMN_REASON)})")
+                else -> State.Downloading(progress, waiting = status != DownloadManager.STATUS_RUNNING)
+            }
+        }
+    }
+
+    /** Starts the download, or returns why it can't. */
+    fun download(context: Context): String? {
+        val dir = dir(context) ?: return "The phone's storage isn't available"
+        delete(context)
+        if (dir.usableSpace < NEEDED_BYTES) return "Not enough space: the model needs about 3 GB free"
+        val request = DownloadManager.Request(Uri.parse(URL))
+            .setTitle("Inkey's writing model")
+            .setAllowedOverMetered(false)
+            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
+            .setDestinationInExternalFilesDir(context, "models", PART)
+        val id = manager(context).enqueue(request)
+        prefs(context).edit { putLong(DOWNLOAD, id) }
+        return null
+    }
+
+    /** Checks a finished download and installs it. Returns null when there's nothing wrong. */
+    suspend fun finish(context: Context): String? = withContext(Dispatchers.IO) {
+        checking.withLock {
+            if (state(context) != State.Checking) return@withLock null
+            val part = File(dir(context), PART)
+            val digest = MessageDigest.getInstance("SHA-256")
+            val intact = try {
+                part.inputStream().use { input ->
+                    val buffer = ByteArray(1 shl 20)
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        digest.update(buffer, 0, n)
+                        coroutineContext.ensureActive()
+                    }
+                }
+                digest.digest().joinToString("") { "%02x".format(it) } == SHA256
+            } catch (_: IOException) {
+                false
+            }
+            // Deleted from the settings while it was being read.
+            if (state(context) != State.Checking) return@withLock null
+            val installed = intact && part.renameTo(File(dir(context), NAME))
+            if (installed) forgetDownload(context) else delete(context)
+            if (installed) null else "The downloaded file was damaged, try again"
+        }
+    }
+
+    fun delete(context: Context) {
+        LocalModel.of(context).releaseIfIdle()
+        forgetDownload(context)
+        dir(context)?.listFiles()?.forEach { it.delete() }
+        LocalModel.cacheDir(context).deleteRecursively()
+    }
+
+    private fun forgetDownload(context: Context) {
+        val id = prefs(context).getLong(DOWNLOAD, -1)
+        if (id >= 0) manager(context).remove(id)
+        prefs(context).edit { remove(DOWNLOAD) }
+    }
+}
+
+/**
+ * Runs the downloaded model inside Inkey with LiteRT-LM, so Android doesn't mind which app is on
+ * screen. It takes a lot of memory: loaded when needed, released after [IDLE_MS] without use,
+ * and shared by the keyboard and the settings so it's never there twice.
+ */
+class LocalModel private constructor(private val context: Context) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val lock = Mutex()
+    private var engine: Engine? = null
+    private var usedAt = 0L
+    private var release: Job? = null
+
+    val isInstalled get() = LocalModelFile.isInstalled(context)
+
+    /** Loads the model ahead of a likely request: it can take several seconds. */
+    fun warmUp() {
+        if (!isInstalled) return
+        scope.launch { runCatching { lock.withLock { loaded() } }.onFailure { Log.e(TAG, "Couldn't load the model", it) } }
+    }
+
+    /** Throws [CutShort] if the answer didn't fit and [whole] is needed. */
+    suspend fun ask(prompt: String, maxTokens: Int, whole: Boolean): String = withContext(Dispatchers.IO) {
+        lock.withLock {
+            val config = ConversationConfig(
+                samplerConfig = SamplerConfig(topK = 20, topP = 0.95, temperature = 0.4),
+                maxOutputToken = maxTokens,
+                thinkingConfig = ThinkingConfig(enableThinking = false),
+            )
+            loaded().createConversation(config).use { conversation ->
+                val text = StringBuilder()
+                var end: String? = null
+                var done = false
+                try {
+                    conversation.sendMessageStream(prompt).collect { part ->
+                        part.contents.contents.forEach { if (it is Content.Text) text.append(it.text) }
+                        part.finishReason?.let { end = it }
+                    }
+                    done = true
+                } finally {
+                    // The person typed on: stop computing an answer nobody will see.
+                    if (!done) runCatching { conversation.cancelProcess() }
+                    usedAt = SystemClock.elapsedRealtime()
+                }
+                if (whole && end.isCutShort()) throw CutShort()
+                text.toString()
+            }
+        }
+    }
+
+    private fun String?.isCutShort() = this != null && (contains("length", true) || contains("max", true))
+
+    /** Call with [lock] held. */
+    private fun loaded(): Engine {
+        usedAt = SystemClock.elapsedRealtime()
+        scheduleRelease()
+        engine?.let { return it }
+        val path = LocalModelFile.file(context)?.takeIf { it.isFile }?.path ?: throw IOException("The model isn't installed")
+        return load(path).also {
+            engine = it
+            usedAt = SystemClock.elapsedRealtime()
+        }
+    }
+
+    /** On the graphics chip, or the processor where that fails. */
+    private fun load(path: String): Engine {
+        val prefs = context.getSharedPreferences("inkey_ai", Context.MODE_PRIVATE)
+        // A driver problem can take the whole keyboard down: after two tries that never ended, don't insist.
+        val unfinished = prefs.getInt(GPU_TRIES, 0)
+        if (unfinished < 2) {
+            prefs.edit(commit = true) { putInt(GPU_TRIES, unfinished + 1) }
+            val gpu = runCatching { start(path, Backend.GPU()) }.onFailure { Log.w(TAG, "No GPU for the model", it) }.getOrNull()
+            prefs.edit { remove(GPU_TRIES) }
+            if (gpu != null) return gpu
+        }
+        return start(path, Backend.CPU())
+    }
+
+    private fun start(path: String, backend: Backend): Engine {
+        val cache = cacheDir(context).apply { mkdirs() }
+        val engine = Engine(EngineConfig(modelPath = path, backend = backend, maxNumTokens = CONTEXT_TOKENS, cacheDir = cache.path))
+        try {
+            engine.initialize()
+        } catch (e: Exception) {
+            runCatching { engine.close() }
+            throw e
+        }
+        return engine
+    }
+
+    private fun scheduleRelease() {
+        if (release?.isActive == true) return
+        release = scope.launch {
+            while (true) {
+                delay(IDLE_MS / 4)
+                val idle = lock.withLock {
+                    (SystemClock.elapsedRealtime() - usedAt > IDLE_MS).also { if (it) unload() }
+                }
+                if (idle) break
+            }
+        }
+    }
+
+    private fun unload() {
+        engine?.let { runCatching { it.close() } }
+        engine = null
+    }
+
+    /** Frees the memory now, unless an answer is being written. */
+    fun releaseIfIdle() {
+        if (engine == null) return
+        scope.launch {
+            if (lock.tryLock()) try { unload() } finally { lock.unlock() }
+        }
+    }
+
+    companion object {
+        private const val TAG = "InkeyLocalModel"
+        private const val IDLE_MS = 120_000L
+        private const val GPU_TRIES = "gpu_tries"
+
+        /** Prompt and answer together. The longest rewrite takes about 600 tokens each way. */
+        private const val CONTEXT_TOKENS = 2048
+
+        // Holds the application context, which lives as long as the process.
+        @SuppressLint("StaticFieldLeak")
+        @Volatile private var shared: LocalModel? = null
+
+        fun of(context: Context): LocalModel = shared ?: synchronized(this) {
+            shared ?: LocalModel(context.applicationContext ?: context).also { shared = it }
+        }
+
+        fun cacheDir(context: Context) = File(context.cacheDir, "local_model")
+    }
+}

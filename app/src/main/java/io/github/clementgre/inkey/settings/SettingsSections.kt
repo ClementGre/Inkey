@@ -33,7 +33,6 @@ import io.github.clementgre.inkey.core.ShiftState
 import io.github.clementgre.inkey.ime.SiteBridge
 import io.github.clementgre.inkey.ui.KeyHandler
 import io.github.clementgre.inkey.ui.KeyView
-import io.github.clementgre.inkey.voice.NanoCleanup
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
@@ -229,47 +228,6 @@ private fun describe(dir: Dir) = when (dir) {
     Dir.TOP_RIGHT -> "swipe up-right"
     Dir.BOTTOM_LEFT -> "swipe down-left"
     Dir.BOTTOM_RIGHT -> "swipe down-right"
-}
-
-@Composable
-fun NanoSection(enabled: Boolean, language: String, onEnabled: (Boolean) -> Unit) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val nano = remember { NanoCleanup(context) }
-    var status by remember { mutableStateOf<String?>(null) }
-
-    Section("Dictation cleanup (beta)") {
-        Text(
-            "After a dictation, Gemini Nano fixes punctuation, grammar and spelling on the phone, in under 150 words. " +
-                "The raw text shows first; an Original chip undoes the change for 5 seconds. " +
-                "Google documents this for apps on screen, so it may be refused inside a keyboard: the strip then shows the error.",
-            color = InkeyColors.Hint,
-            fontSize = 14.sp,
-        )
-        Toggle("Clean up dictations", enabled, onEnabled)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = {
-                status = "Checking…"
-                scope.launch {
-                    status = runCatching { nano.status(language) }.getOrElse { NanoCleanup.describe(it) }
-                }
-            }) { Text("Check") }
-            TextButton(onClick = {
-                status = "Downloading…"
-                nano.download(language) { error -> status = error ?: "Downloaded" }
-            }) { Text("Download model") }
-            TextButton(onClick = {
-                status = "Running…"
-                scope.launch {
-                    val started = System.currentTimeMillis()
-                    status = runCatching { nano.clean("euh bonjour je voulais te dire que on se voit demain a midi", language) }
-                        .map { "${System.currentTimeMillis() - started} ms: $it" }
-                        .getOrElse { NanoCleanup.describe(it) }
-                }
-            }) { Text("Test") }
-        }
-        status?.let { Text(it, color = InkeyColors.Text, fontSize = 14.sp) }
-    }
 }
 
 @Composable

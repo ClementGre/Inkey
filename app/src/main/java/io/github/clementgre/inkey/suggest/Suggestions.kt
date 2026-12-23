@@ -4,6 +4,7 @@ import android.content.Context
 import android.text.InputType
 import android.util.Log
 import android.view.inputmethod.EditorInfo
+import io.github.clementgre.inkey.ai.Ai
 import io.github.clementgre.inkey.core.EmojiWords
 import io.github.clementgre.inkey.core.LearnedWords
 import io.github.clementgre.inkey.core.NgramModel
@@ -14,6 +15,7 @@ import io.github.clementgre.inkey.core.ShortcutCompletions
 import io.github.clementgre.inkey.core.Tokens
 import io.github.clementgre.inkey.core.WordPredictor
 import io.github.clementgre.inkey.ime.KeyboardState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -27,14 +29,19 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Fills the strip with suggestions at every change: the next three words from the bundled word
- * models, emoji, saved texts and sums. When typing pauses, Gemini Nano offers to finish the sentence.
+ * models, emoji, saved texts and sums. When typing pauses, a language model offers to finish the sentence.
  */
-class Suggestions(private val context: Context, private val state: KeyboardState, private val scope: CoroutineScope) {
+class Suggestions(
+    private val context: Context,
+    private val state: KeyboardState,
+    private val scope: CoroutineScope,
+    private val ai: Ai,
+) {
     // One thread at a time: the predictor isn't thread-safe.
     private val worker = Dispatchers.Default.limitedParallelism(1)
     private var predictor: WordPredictor? = null
     private val emoji by lazy { context.assets.open("emoji.tsv").bufferedReader().useLines { EmojiWords(it) } }
-    private val model by lazy { PhoneModel(context) }
+    private val model by lazy { PhoneModel() }
 
     private var isText = false
     private var wantsWords = false
@@ -42,12 +49,18 @@ class Suggestions(private val context: Context, private val state: KeyboardState
     private var words: Job? = null
     private var writing: Job? = null
 
-    /** Whether the field holds ordinary text that Gemini Nano may read. */
+    /** Whether the field holds ordinary text that a language model may read. */
     val mayRewrite get() = wantsWords && !private
 
-    /** The new version of [text], or null when Gemini Nano has nothing better. Throws when it refuses. */
-    suspend fun rewrite(text: String, how: Rewrite): String? =
-        Rewrite.parse(model.ask(how.prompt(text), REWRITE_TOKENS, whole = true), text)
+    /** Whether text from this field may be sent to Claude: never from passwords or private tabs. */
+    val mayLeavePhone get() = isText && !private
+
+    /** The new version of [text], or null when the model has nothing better. Throws when no model answers. */
+    suspend fun rewrite(text: String, how: Rewrite): String? {
+        val prompt = how.prompt(text)
+        val request = Ai.Request(prompt, REWRITE_TOKENS, whole = true, mayLeave = mayLeavePhone, patienceMs = 8_000)
+        return Rewrite.parse(ai.ask(request, state.prefs) { model.ask(prompt, REWRITE_TOKENS, whole = true) }, text)
+    }
 
     fun onStart(info: EditorInfo) {
         clear()
@@ -103,7 +116,17 @@ class Suggestions(private val context: Context, private val state: KeyboardState
     private fun finishSentence(before: String) {
         writing = scope.launch {
             delay(PAUSE_MS)
-            val answer = model.askFromKeyboard(SentenceEndings.prompt(before), 40) ?: return@launch
+            val prompt = SentenceEndings.prompt(before)
+            val request = Ai.Request(prompt, ENDING_TOKENS, whole = false, mayLeave = mayLeavePhone && state.prefs.cloudEndings, patienceMs = 2_500)
+            val answer = try {
+                ai.ask(request, state.prefs) { model.askQuietly(prompt, ENDING_TOKENS) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Nobody asked for this one: the settings show what went wrong.
+                Log.w(TAG, "No sentence ending: ${e.javaClass.simpleName}")
+                return@launch
+            }
             state.ending = SentenceEndings.parse(answer, before)
         }
     }
@@ -162,6 +185,7 @@ class Suggestions(private val context: Context, private val state: KeyboardState
         private const val TAG = "InkeySuggest"
         private const val PAUSE_MS = 900L
         private const val REWRITE_TOKENS = 1024
+        private const val ENDING_TOKENS = 40
         private val erase = AtomicBoolean(false)
 
         // Kept out of backups: it holds pieces of what was typed.

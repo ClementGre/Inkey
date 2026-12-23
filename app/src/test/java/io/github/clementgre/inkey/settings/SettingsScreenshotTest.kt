@@ -2,6 +2,7 @@ package io.github.clementgre.inkey.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
@@ -10,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
+import io.github.clementgre.inkey.ai.LocalModelFile.State
 import io.github.clementgre.inkey.ui.InkeyColors
 import org.junit.Rule
 import org.junit.Test
@@ -38,4 +40,19 @@ class SettingsScreenshotTest {
     @Test fun dictation() = page(SettingsPage.DICTATION)
 
     @Test fun ai() = page(SettingsPage.AI)
+
+    @Test fun aiModelsMissing() = shot {
+        Column {
+            LocalModelContent(State.Missing, null, {}, {}) { "" }
+            ClaudeContent(hasKey = false, KeyboardPrefs(), {}, {}) { "" }
+        }
+    }
+
+    @Test fun aiModelsReady() = shot {
+        Column {
+            LocalModelContent(State.Downloading(0.42f, waiting = false), null, {}, {}) { "" }
+            LocalModelContent(State.Installed, null, {}, {}) { "" }
+            ClaudeContent(hasKey = true, KeyboardPrefs(), {}, {}) { "" }
+        }
+    }
 }

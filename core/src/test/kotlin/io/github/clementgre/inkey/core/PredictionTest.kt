@@ -135,4 +135,10 @@ class QuickSuggestionsTest {
         assertNull(ShortcutCompletions.match("adr ", saved))
         assertNull(ShortcutCompletions.match("clement@example.com", saved))
     }
+
+    @Test fun cleansUpDictations() {
+        assertEquals("On se voit demain à midi.", DictationCleanup.parse("\"On se voit demain à midi.\"\n", "euh on se voit demain a midi"))
+        assertNull(DictationCleanup.parse("Bien sûr ! Voici le texte corrigé, avec quelques explications sur les changements.", "on se voit demain"))
+        assertNull(DictationCleanup.parse(" ", "on se voit demain"))
+    }
 }

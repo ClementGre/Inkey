@@ -54,6 +54,8 @@ import io.github.clementgre.inkey.core.ClipSnippets
 import io.github.clementgre.inkey.core.Gesture
 import io.github.clementgre.inkey.core.KeyAction
 import io.github.clementgre.inkey.core.ShiftState
+import io.github.clementgre.inkey.ai.Ai
+import io.github.clementgre.inkey.core.DictationCleanup
 import io.github.clementgre.inkey.core.Rewrite
 import io.github.clementgre.inkey.core.ShortcutCompletions
 import io.github.clementgre.inkey.core.AppSite
@@ -73,7 +75,6 @@ import io.github.clementgre.inkey.settings.KeyboardPrefs
 import io.github.clementgre.inkey.settings.Prefs
 import io.github.clementgre.inkey.settings.SettingsActivity
 import io.github.clementgre.inkey.settings.VoiceEngine
-import io.github.clementgre.inkey.suggest.PhoneModel
 import io.github.clementgre.inkey.suggest.Suggestions
 import io.github.clementgre.inkey.voice.AndroidDictation
 import io.github.clementgre.inkey.voice.DictationEngine
@@ -115,7 +116,8 @@ class InkeyImeService :
     /** What French spacing just typed (space + punctuation), so one backspace can undo the space. */
     private var autoSpaced: String? = null
     private val nano by lazy { NanoCleanup(this) }
-    private val suggestions by lazy { Suggestions(this, state, lifecycleScope) }
+    private val ai by lazy { Ai(this) }
+    private val suggestions by lazy { Suggestions(this, state, lifecycleScope, ai) }
 
     /** The word just picked from the strip and the space added after it: punctuation takes that space back. */
     private var picked: String? = null
@@ -146,6 +148,12 @@ class InkeyImeService :
         relayStore = RelayStore(this)
         state.recentEmoji = emojiPrefs.getString("recent", null)?.split('\n')?.filter { it.isNotEmpty() }.orEmpty()
         if (state.prefs.firefoxBridge) siteBridge.start()
+        ai.finishDownload(lifecycleScope)
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_BACKGROUND) ai.releaseIfIdle()
     }
 
     override fun onDestroy() {
@@ -156,6 +164,7 @@ class InkeyImeService :
         if (state.prefs.voiceEngine == VoiceEngine.PARAKEET) parakeet.release()
         nano.close()
         suggestions.close()
+        ai.close()
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         viewModelStore.clear()
         super.onDestroy()
@@ -262,11 +271,13 @@ class InkeyImeService :
     private var rewriting: Job? = null
 
     private fun updateSelected(selection: Boolean) {
-        state.selected = selection && state.prefs.rewriteButtons && suggestions.mayRewrite
+        val offered = selection && state.prefs.rewriteButtons && suggestions.mayRewrite
+        if (offered && !state.selected) ai.warmUp(suggestions.mayLeavePhone)
+        state.selected = offered
         if (!selection) cancelRewrite()
     }
 
-    /** Asks Gemini Nano for a new version of the selected text and puts it in its place, with an undo. */
+    /** Asks a language model for a new version of the selected text and puts it in its place, with an undo. */
     fun rewriteSelection(how: Rewrite) {
         if (rewriting?.isActive == true) return
         val original = currentInputConnection?.getSelectedText(0)?.toString()
@@ -285,7 +296,7 @@ class InkeyImeService :
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                state.notice = if (e is PhoneModel.CutShort) e.message else NanoCleanup.describe(e)
+                state.notice = Ai.describe(e)
                 return@launch
             } finally {
                 state.rewriting = false
@@ -869,7 +880,7 @@ class InkeyImeService :
     }
 
     /**
-     * Second pass with Gemini Nano: the raw text is already in the field; if it's still right
+     * Second pass with a language model: the raw text is already in the field; if it's still right
      * before the cursor when the cleaned version arrives, swap it, and offer "Original" to undo.
      */
     private fun cleanUp(text: String) {
@@ -879,10 +890,10 @@ class InkeyImeService :
         state.notice = "Cleaning up…"
         lifecycleScope.launch {
             val started = SystemClock.elapsedRealtime()
-            val result = runCatching { nano.clean(body, state.prefs.dictationLanguage) }
+            val result = runCatching { cleaned(body) }
             val ms = SystemClock.elapsedRealtime() - started
             result.onFailure {
-                state.notice = NanoCleanup.describe(it)
+                state.notice = Ai.describe(it)
                 return@launch
             }
             val cleaned = prefix + result.getOrThrow().trim()
@@ -902,6 +913,13 @@ class InkeyImeService :
             state.notice = null
             state.cleanup = Cleanup(original = text, cleaned = cleaned, at = System.currentTimeMillis())
         }
+    }
+
+    private suspend fun cleaned(text: String): String {
+        val request = Ai.Request(DictationCleanup.prompt(text), CLEANUP_TOKENS, whole = true, mayLeave = suggestions.mayLeavePhone, patienceMs = 6_000)
+        // Gemini Nano has a mode made for dictations, and answers with the text itself.
+        val answer = ai.ask(request, state.prefs) { nano.clean(text, state.prefs.dictationLanguage) }
+        return DictationCleanup.parse(answer, text) ?: text
     }
 
     /** Puts the raw dictation back in place of the cleaned-up one. */
@@ -948,6 +966,7 @@ class InkeyImeService :
     }
 
     companion object {
+        const val CLEANUP_TOKENS = 512
         const val RECENT_EMOJI = 8
         private const val SUGGESTION_CONTEXT = 300
         const val CHIP_HEIGHT_DP = 34
