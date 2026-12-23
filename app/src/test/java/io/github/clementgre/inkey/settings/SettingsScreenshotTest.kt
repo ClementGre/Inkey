@@ -13,6 +13,7 @@ import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import io.github.clementgre.inkey.ai.LocalModelFile.State
 import io.github.clementgre.inkey.ai.MemoryMode
+import io.github.clementgre.inkey.core.LearnedWords.Entry
 import io.github.clementgre.inkey.ui.InkeyColors
 import org.junit.Rule
 import org.junit.Test
@@ -47,6 +48,11 @@ class SettingsScreenshotTest {
         Column {
             BackupContent({}, {}, Backup(LocalDate.of(2026, 12, 23), mapOf("shortcuts" to """[{"t":"@@","e":"me@example.com"}]"""), "\tParis\t4\n\tsalut\t2\n"), {}, {}, null)
         }
+    }
+
+    @Test fun learnedWords() = shot {
+        val new = listOf(Entry("Zorblax", 14), Entry("Inkey", 3, byHand = true), Entry("tkt", 9))
+        LearnedWordsContent(WordLists(new, listOf(Entry("voiy", 1)), listOf(Entry("de", 210)), listOf("beurk")), {}) {}
     }
 
     @Test fun aiModelsMissing() = shot {

@@ -7,26 +7,18 @@ import android.view.inputmethod.EditorInfo
 import io.github.clementgre.inkey.ai.Ai
 import io.github.clementgre.inkey.core.EmojiWords
 import io.github.clementgre.inkey.core.Language
-import io.github.clementgre.inkey.core.LearnedWords
-import io.github.clementgre.inkey.core.NgramModel
+import io.github.clementgre.inkey.core.PendingWord
 import io.github.clementgre.inkey.core.QuickMath
 import io.github.clementgre.inkey.core.Rewrite
 import io.github.clementgre.inkey.core.SentenceEndings
 import io.github.clementgre.inkey.core.ShortcutCompletions
 import io.github.clementgre.inkey.core.Tokens
-import io.github.clementgre.inkey.core.WordPredictor
 import io.github.clementgre.inkey.ime.KeyboardState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.DataInputStream
-import java.io.File
-import java.util.Locale
-import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Fills the strip with suggestions at every change: the next three words from the bundled word
@@ -38,11 +30,13 @@ class Suggestions(
     private val scope: CoroutineScope,
     private val ai: Ai,
 ) {
-    // One thread at a time: the predictor isn't thread-safe.
-    private val worker = Dispatchers.Default.limitedParallelism(1)
-    private var predictor: WordPredictor? = null
+    private val store = WordStore.of(context)
+    private val pending = PendingWord()
     private val emoji by lazy { context.assets.open("emoji.tsv").bufferedReader().useLines { EmojiWords(it) } }
     private val model by lazy { PhoneModel() }
+
+    /** Whether the last key took text out. */
+    var deleting = false
 
     private var isText = false
     private var wantsWords = false
@@ -70,6 +64,8 @@ class Suggestions(
 
     fun onStart(info: EditorInfo) {
         clear()
+        learnNow(pending.take())
+        deleting = false
         isText = info.inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT && !isPassword(info.inputType)
         wantsWords = isText && !isAddress(info.inputType) && info.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS == 0
         private = info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0
@@ -77,7 +73,8 @@ class Suggestions(
 
     fun onFinish() {
         clear()
-        scope.launch(worker) { save() }
+        val last = pending.take()
+        scope.launch { store.edit { last?.let(::learn) } }
     }
 
     fun clear() {
@@ -95,6 +92,7 @@ class Suggestions(
         writing?.cancel()
         words?.cancel()
         state.ending = null
+        learnNow(pending.changed(before, after, deleting))
         // In the middle of a word there's nothing to add.
         if (!isText || after.firstOrNull()?.isLetterOrDigit() == true) {
             clear()
@@ -106,9 +104,9 @@ class Suggestions(
         state.mathAnswer = QuickMath.answer(before)
         if (!wantsWords) return
         words = scope.launch {
-            val (next, faces) = withContext(worker) {
+            val (next, faces) = store.use {
                 runCatching {
-                    (if (prefs.wordSuggestions) ready().suggest(before) else emptyList()) to
+                    (if (prefs.wordSuggestions) suggest(before) else emptyList()) to
                         (if (prefs.emojiSuggestions) emoji.suggest(before) else emptyList())
                 }.onFailure { Log.e(TAG, "Prediction failed", it) }.getOrDefault(emptyList<String>() to emptyList())
             }
@@ -137,52 +135,28 @@ class Suggestions(
         }
     }
 
-    /** Remembers the word that ends [text], in fields and apps that allow it. */
+    /** Remembers the word that ends [text] once the next one starts, in fields and apps that allow it. */
     fun learn(text: String) {
-        if (wantsWords && !private && state.prefs.learnWords) scope.launch(worker) { ready().learn(text) }
+        deleting = false
+        // After a space or punctuation the word was already counted.
+        if (text.lastOrNull()?.isLetter() != true) return
+        if (wantsWords && !private && state.prefs.learnWords) learnNow(pending.finished(text))
+    }
+
+    private fun learnNow(text: String?) {
+        if (text != null) scope.launch { store.use { learn(text) } }
     }
 
     /** Never suggests [word] again, unless [undoForget] follows. */
     fun forget(word: String) {
         state.suggestions -= word
         state.forgotten = word
-        scope.launch(worker) {
-            ready().learned.forget(word)
-            save()
-        }
+        scope.launch { store.edit { learned.forget(word) } }
     }
 
     fun undoForget(word: String) {
         state.forgotten = null
-        scope.launch(worker) {
-            ready().learned.restore(word)
-            save()
-        }
-    }
-
-    private fun ready(): WordPredictor {
-        val p = predictor ?: run {
-            val languages = if (Locale.getDefault().language == "en") listOf("en", "fr") else listOf("fr", "en")
-            val learned = LearnedWords()
-            file(context).takeIf { it.isFile }?.let { learned.load(it.readText()) }
-            WordPredictor(
-                languages.map { l -> DataInputStream(context.assets.open("words_$l.bin").buffered()).use(NgramModel::read) },
-                learned,
-            ).also { predictor = it }
-        }
-        if (erase.getAndSet(false)) p.learned.clear()
-        return p
-    }
-
-    private fun save() {
-        if (predictor == null) return
-        val learned = ready().learned
-        if (!learned.changed) return
-        runCatching {
-            val tmp = File(file(context).path + ".tmp")
-            tmp.writeText(learned.save())
-            check(tmp.renameTo(file(context)))
-        }.onFailure { Log.e(TAG, "Couldn't save the learned words", it) }
+        scope.launch { store.edit { learned.restore(word) } }
     }
 
     fun close() = model.close()
@@ -192,15 +166,6 @@ class Suggestions(
         private const val PAUSE_MS = 900L
         private const val REWRITE_TOKENS = 1024
         private const val ENDING_TOKENS = 40
-        private val erase = AtomicBoolean(false)
-
-        // Kept out of backups: it holds pieces of what was typed.
-        private fun file(context: Context) = File(context.noBackupFilesDir, "learned_words.tsv")
-
-        fun eraseLearned(context: Context) {
-            erase.set(true)
-            file(context).delete()
-        }
 
         private fun isPassword(inputType: Int) = inputType and InputType.TYPE_MASK_VARIATION in setOf(
             InputType.TYPE_TEXT_VARIATION_PASSWORD,
