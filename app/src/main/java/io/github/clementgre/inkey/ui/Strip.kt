@@ -39,7 +39,6 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Sms
-import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -275,9 +274,11 @@ private fun RowScope.DictationBar(level: Float, status: String?, state: Keyboard
     } else {
         KeyboardPrefs.DICTATION_LANGUAGES.firstOrNull { it.first == state.prefs.dictationLanguage }?.second.orEmpty()
     }
+    // Cancel sits at the far left, away from the mic/stop key at the bottom right.
+    Chip(Icons.Outlined.Close, "Cancel") { service.cancelDictation() }
     Box(
         Modifier
-            .padding(start = 8.dp, end = 10.dp)
+            .padding(start = 12.dp, end = 10.dp)
             .size(12.dp)
             .scale(if (status != null) 1f else pulse * (0.8f + 0.6f * level))
             .clip(CircleShape)
@@ -285,15 +286,13 @@ private fun RowScope.DictationBar(level: Float, status: String?, state: Keyboard
     )
     Text(
         // Live words go straight into the text field; the strip shows the state.
-        text = status ?: "Listening… ($language) · any key stops",
+        text = status ?: "Listening… ($language) · tap stop or any key",
         color = InkeyColors.Hint,
         fontSize = 14.sp,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.weight(1f),
     )
-    StripIcon(Icons.Outlined.Close, "Cancel") { service.cancelDictation() }
-    StripIcon(Icons.Outlined.Stop, "Stop", tint = InkeyColors.Recording) { service.toggleDictation() }
 }
 
 @Composable

@@ -20,6 +20,7 @@ import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material.icons.outlined.KeyboardCapslock
 import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.outlined.Settings
@@ -51,6 +52,7 @@ fun KeyIcon.vector(): ImageVector = when (this) {
     KeyIcon.SHIFT -> Icons.Outlined.ArrowUpward
     KeyIcon.CAPS_LOCK -> Icons.Outlined.KeyboardCapslock
     KeyIcon.MIC -> Icons.Outlined.Mic
+    KeyIcon.STOP -> Icons.Outlined.Stop
     KeyIcon.CLIPBOARD -> Icons.Outlined.ContentPasteSearch
     KeyIcon.ABC -> Icons.Outlined.Keyboard
     KeyIcon.EMOJI -> Icons.Outlined.EmojiEmotions

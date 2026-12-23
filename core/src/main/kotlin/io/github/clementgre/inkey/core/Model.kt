@@ -53,7 +53,7 @@ sealed interface KeyAction {
 
 /** Icons are named here and drawn by the app, so the core stays free of Android. */
 enum class KeyIcon {
-    BACKSPACE, ENTER, SHIFT, CAPS_LOCK, MIC, EMOJI, CLIPBOARD, ABC, COPY, CUT, PASTE, SELECT_ALL, UNDO, REDO, SETTINGS, BITWARDEN,
+    BACKSPACE, ENTER, SHIFT, CAPS_LOCK, MIC, STOP, EMOJI, CLIPBOARD, ABC, COPY, CUT, PASTE, SELECT_ALL, UNDO, REDO, SETTINGS, BITWARDEN,
 }
 
 data class KeyLabel(val text: String? = null, val icon: KeyIcon? = null)

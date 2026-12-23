@@ -40,7 +40,11 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.emoji2.emojipicker.EmojiPickerView
 import io.github.clementgre.inkey.core.Gesture
+import io.github.clementgre.inkey.core.Dir
 import io.github.clementgre.inkey.core.KeyAction
+import io.github.clementgre.inkey.core.KeyIcon
+import io.github.clementgre.inkey.core.KeyLabel
+import io.github.clementgre.inkey.ime.DictationStatus
 import io.github.clementgre.inkey.ime.KeyboardState
 import io.github.clementgre.inkey.ime.InkeyImeService
 import io.github.clementgre.inkey.ime.Panel
@@ -94,12 +98,17 @@ fun InkeyKeyboard(state: KeyboardState, service: InkeyImeService) {
 internal fun KeyGrid(state: KeyboardState, handler: KeyHandler, rowHeight: Dp) {
     val page = state.layout.page(state.page)
     val enter = enterIcon(state.enterAction)
+    val recording = state.dictation is DictationStatus.Listening
     Column(Modifier.fillMaxWidth().padding(start = 3.dp, end = 3.dp, bottom = 2.dp)) {
         for (row in page.rows) {
             Row(Modifier.fillMaxWidth().height(rowHeight)) {
-                for (key in row) {
+                for (k in row) {
+                    // While listening, the mic key becomes the stop key: the same place the thumb started from.
+                    val stopKey = recording && k.center?.action == KeyAction.Mic
+                    val key = if (stopKey) k.copy(gestures = k.gestures + (Dir.CENTER to Gesture(KeyAction.Mic, KeyLabel(icon = KeyIcon.STOP)))) else k
                     KeyView(
                         key = key,
+                        accentOverride = stopKey,
                         shift = state.shift,
                         enterIcon = enter,
                         handler = handler,
