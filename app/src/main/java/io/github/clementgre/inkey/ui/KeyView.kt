@@ -218,7 +218,7 @@ private fun KeyLabels(key: Key, shift: ShiftState, enterIcon: ImageVector, activ
             } else {
                 val text = label.text.orEmpty().let { if (gesture.action is KeyAction.Text) shift.apply(it) else it }
                 val size = when {
-                    bothSides && isCenter -> 12.sp
+                    tight && bothSides && isCenter -> 12.sp
                     tight && !isCenter && !isActive -> 8.sp
                     else -> textSize(key, isCenter, isActive, text)
                 }
