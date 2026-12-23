@@ -94,6 +94,16 @@ class SentenceEndingsTest {
     }
 }
 
+class RewriteTest {
+    @Test fun keepsTheSpacesAround() = assertEquals(" Je suis là.\n", Rewrite.parse("Je suis là.\n\n", " je sui la\n"))
+
+    @Test fun dropsAddedQuotesOnly() {
+        assertEquals("Bonjour", Rewrite.parse("\"Bonjour\"", "bonjour"))
+        assertEquals("\"Bonjour\"", Rewrite.parse("\"Bonjour\"", "\"bonjour\""))
+        assertNull(Rewrite.parse(" ", "bonjour"))
+    }
+}
+
 class QuickSuggestionsTest {
     @Test fun solvesSums() {
         mapOf(

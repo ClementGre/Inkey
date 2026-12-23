@@ -288,6 +288,16 @@ fun SuggestionsSection(prefs: KeyboardPrefs, update: (KeyboardPrefs) -> Unit) {
         Toggle("Suggest emoji for the word typed", prefs.emojiSuggestions) { update(prefs.copy(emojiSuggestions = it)) }
     }
 
+    Section("Rewrite (beta)") {
+        Text(
+            "Select text to see Fix, Shorten, Formal and Friendly above the keys. Gemini Nano rewrites only what's selected, on the phone. " +
+                "An Original chip undoes it for 15 seconds.",
+            color = InkeyColors.Hint,
+            fontSize = 14.sp,
+        )
+        Toggle("Offer to rewrite selected text", prefs.rewriteButtons) { update(prefs.copy(rewriteButtons = it)) }
+    }
+
     Section("Sentence endings (beta)") {
         Text(
             "Gemini Nano, the model built into the phone, finishes your sentence when you pause. " +

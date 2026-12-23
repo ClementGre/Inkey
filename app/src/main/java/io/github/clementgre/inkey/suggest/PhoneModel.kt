@@ -7,6 +7,7 @@ import androidx.core.content.edit
 import com.google.mlkit.genai.common.DownloadStatus
 import com.google.mlkit.genai.common.FeatureStatus
 import com.google.mlkit.genai.common.GenAiException
+import com.google.mlkit.genai.prompt.Candidate
 import com.google.mlkit.genai.prompt.Generation
 import com.google.mlkit.genai.prompt.TextPart
 import com.google.mlkit.genai.prompt.generateContentRequest
@@ -25,6 +26,8 @@ class PhoneModel(private val context: Context) {
 
     val resting get() = SystemClock.elapsedRealtime() < restUntil
 
+    class CutShort : Exception("Too long to rewrite, select less text")
+
     suspend fun status(): String = when (client.value.checkStatus()) {
         FeatureStatus.AVAILABLE -> "Ready"
         FeatureStatus.DOWNLOADABLE -> "Supported, the model needs a download"
@@ -39,13 +42,16 @@ class PhoneModel(private val context: Context) {
         return error
     }
 
-    suspend fun ask(prompt: String, maxTokens: Int): String {
+    /** Throws [CutShort] if the answer didn't fit and [whole] is needed. */
+    suspend fun ask(prompt: String, maxTokens: Int, whole: Boolean = false): String {
         val request = generateContentRequest(TextPart(prompt)) {
             temperature = 0.4f
             topK = 20
             maxOutputTokens = maxTokens
         }
-        return client.value.generateContent(request).candidates.firstOrNull()?.text.orEmpty()
+        val answer = client.value.generateContent(request).candidates.firstOrNull() ?: return ""
+        if (whole && answer.finishReason == Candidate.FinishReason.MAX_TOKENS) throw CutShort()
+        return answer.text
     }
 
     /** Like [ask], from the keyboard: null when refused. The outcome is kept for the settings screen. */

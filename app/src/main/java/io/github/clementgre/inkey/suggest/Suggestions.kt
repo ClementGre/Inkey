@@ -8,6 +8,7 @@ import io.github.clementgre.inkey.core.EmojiWords
 import io.github.clementgre.inkey.core.LearnedWords
 import io.github.clementgre.inkey.core.NgramModel
 import io.github.clementgre.inkey.core.QuickMath
+import io.github.clementgre.inkey.core.Rewrite
 import io.github.clementgre.inkey.core.SentenceEndings
 import io.github.clementgre.inkey.core.ShortcutCompletions
 import io.github.clementgre.inkey.core.Tokens
@@ -41,6 +42,13 @@ class Suggestions(private val context: Context, private val state: KeyboardState
     private var words: Job? = null
     private var writing: Job? = null
 
+    /** Whether the field holds ordinary text that Gemini Nano may read. */
+    val mayRewrite get() = wantsWords && !private
+
+    /** The new version of [text], or null when Gemini Nano has nothing better. Throws when it refuses. */
+    suspend fun rewrite(text: String, how: Rewrite): String? =
+        Rewrite.parse(model.ask(how.prompt(text), REWRITE_TOKENS, whole = true), text)
+
     fun onStart(info: EditorInfo) {
         clear()
         isText = info.inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT && !isPassword(info.inputType)
@@ -53,7 +61,7 @@ class Suggestions(private val context: Context, private val state: KeyboardState
         scope.launch(worker) { save() }
     }
 
-    private fun clear() {
+    fun clear() {
         words?.cancel()
         writing?.cancel()
         state.suggestions = emptyList()
@@ -153,6 +161,7 @@ class Suggestions(private val context: Context, private val state: KeyboardState
     companion object {
         private const val TAG = "InkeySuggest"
         private const val PAUSE_MS = 900L
+        private const val REWRITE_TOKENS = 1024
         private val erase = AtomicBoolean(false)
 
         // Kept out of backups: it holds pieces of what was typed.

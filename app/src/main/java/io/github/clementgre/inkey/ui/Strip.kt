@@ -61,6 +61,7 @@ import io.github.clementgre.inkey.ime.DictationStatus
 import io.github.clementgre.inkey.ime.KeyboardState
 import io.github.clementgre.inkey.ime.InkeyImeService
 import io.github.clementgre.inkey.ime.Panel
+import io.github.clementgre.inkey.core.Rewrite
 import io.github.clementgre.inkey.core.ShortcutCompletions
 import io.github.clementgre.inkey.core.matchCase
 import io.github.clementgre.inkey.core.PageKind
@@ -99,7 +100,12 @@ fun Strip(state: KeyboardState, service: InkeyImeService) {
                 Chip(icon = null, text = d.message, modifier = Modifier.weight(1f)) { service.cancelDictation() }
             }
             DictationStatus.Idle -> {
-                if (hasChips(state)) Row(
+                if (state.selected && state.notice == null) {
+                    Rewrites(state.rewriting, service::rewriteSelection, service::cancelRewrite) {
+                        // Pasting over a selection is common too.
+                        state.clip?.let { ClipChips(it, service) }
+                    }
+                } else if (hasChips(state)) Row(
                     Modifier.weight(1f).horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -107,7 +113,7 @@ fun Strip(state: KeyboardState, service: InkeyImeService) {
                     state.notice?.let { Chip(icon = null, text = it) {} }
                     state.cleanup?.let { c ->
                         LaunchedEffect(c) {
-                            delay(5000)
+                            delay(c.undoMs)
                             if (state.cleanup == c) state.cleanup = null
                         }
                         Chip(Icons.AutoMirrored.Outlined.Undo, "Original") { service.restoreOriginal() }
@@ -154,6 +160,23 @@ fun Strip(state: KeyboardState, service: InkeyImeService) {
                 StripIcon(Icons.Outlined.AlternateEmail, "Firefox Relay") { service.toggleRelay() }
                 StripIcon(Icons.Outlined.Shield, "Bitwarden") { service.openBitwarden() }
             }
+        }
+    }
+}
+
+/** Ways to rewrite the selected text; [after] follows them. */
+@Composable
+internal fun RowScope.Rewrites(busy: Boolean, onRewrite: (Rewrite) -> Unit, onCancel: () -> Unit, after: @Composable () -> Unit) {
+    Row(
+        Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (busy) {
+            Chip(Icons.Outlined.AutoAwesome, "Rewriting… tap to cancel", onClick = onCancel)
+        } else {
+            Rewrite.entries.forEachIndexed { i, r -> Chip(if (i == 0) Icons.Outlined.AutoAwesome else null, r.label) { onRewrite(r) } }
+            after()
         }
     }
 }

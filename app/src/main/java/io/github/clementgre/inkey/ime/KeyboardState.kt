@@ -76,7 +76,11 @@ class KeyboardState {
     /** Skin-tone choices offered in the strip after a long-press on a hand emoji. */
     var skinTones by mutableStateOf<List<String>?>(null)
 
-    /** After Gemini Nano cleaned up a dictation: tapping "Original" puts the raw text back. */
+    /** Text is selected in a field where it can be rewritten; [rewriting] while Gemini Nano works on it. */
+    var selected by mutableStateOf(false)
+    var rewriting by mutableStateOf(false)
+
+    /** After Gemini Nano cleaned up a dictation or rewrote a selection: tapping "Original" puts the raw text back. */
     var cleanup by mutableStateOf<Cleanup?>(null)
 
     /** The next words, or ways to finish the one being typed, best first. */
@@ -101,4 +105,5 @@ class KeyboardState {
     var typedSinceClip by mutableStateOf(false)
 }
 
-data class Cleanup(val original: String, val cleaned: String, val at: Long)
+/** Text that Gemini Nano replaced; [undoMs] is how long the undo stays offered. */
+data class Cleanup(val original: String, val cleaned: String, val at: Long, val undoMs: Long = 5000)

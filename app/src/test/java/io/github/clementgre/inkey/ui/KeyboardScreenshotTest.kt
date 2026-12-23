@@ -72,7 +72,7 @@ class KeyboardScreenshotTest {
         paparazzi.snapshot {
             Column(Modifier.fillMaxWidth().background(InkeyColors.Background)) {
                 Row(Modifier.fillMaxWidth().height(STRIP_HEIGHT).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Words(state, noPick)
+                    if (state.selected) Rewrites(state.rewriting, {}, {}) {} else Words(state, noPick)
                     StripIcon(Icons.Outlined.ContentPaste, "Clipboard history") {}
                     StripIcon(Icons.Outlined.AlternateEmail, "Firefox Relay") {}
                     StripIcon(Icons.Outlined.Shield, "Bitwarden") {}
@@ -88,6 +88,8 @@ class KeyboardScreenshotTest {
         suggestions = listOf("à", "et", "de")
         emojiSuggestions = listOf("🎂", "🥳")
     }
+
+    @Test fun rewriteSelection() = strip { selected = true }
 
     @Test fun suggestedMath() = strip { mathAnswer = "72" }
 
