@@ -9,4 +9,5 @@
 -keep class com.google.mlkit.** { *; }
 -keep class com.google.android.gms.internal.mlkit_genai_proofreading.** { *; }
 -keep class com.google.android.gms.internal.mlkit_genai_common.** { *; }
+-keep class com.google.android.gms.internal.mlkit_genai_prompt.** { *; }
 -dontwarn com.google.mlkit.**

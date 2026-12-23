@@ -52,6 +52,7 @@ import io.github.clementgre.inkey.core.ClipSnippets
 import io.github.clementgre.inkey.core.Gesture
 import io.github.clementgre.inkey.core.KeyAction
 import io.github.clementgre.inkey.core.ShiftState
+import io.github.clementgre.inkey.core.ShortcutCompletions
 import io.github.clementgre.inkey.core.AppSite
 import io.github.clementgre.inkey.core.FrenchSpacing
 import io.github.clementgre.inkey.core.PageKind
@@ -59,7 +60,9 @@ import io.github.clementgre.inkey.core.withSkinTones
 import io.github.clementgre.inkey.voice.NanoCleanup
 import io.github.clementgre.inkey.core.Shortcuts
 import io.github.clementgre.inkey.core.TextOps
+import io.github.clementgre.inkey.core.Tokens
 import io.github.clementgre.inkey.core.layoutById
+import io.github.clementgre.inkey.core.matchCase
 import io.github.clementgre.inkey.relay.RelayAlias
 import io.github.clementgre.inkey.relay.RelayApi
 import io.github.clementgre.inkey.relay.RelayStore
@@ -67,11 +70,13 @@ import io.github.clementgre.inkey.settings.KeyboardPrefs
 import io.github.clementgre.inkey.settings.Prefs
 import io.github.clementgre.inkey.settings.SettingsActivity
 import io.github.clementgre.inkey.settings.VoiceEngine
+import io.github.clementgre.inkey.suggest.Suggestions
 import io.github.clementgre.inkey.voice.AndroidDictation
 import io.github.clementgre.inkey.voice.DictationEngine
 import io.github.clementgre.inkey.voice.DictationListener
 import io.github.clementgre.inkey.voice.ParakeetEngine
 import io.github.clementgre.inkey.ui.InkeyKeyboard
+import io.github.clementgre.inkey.ui.SuggestionHandler
 import kotlin.math.abs
 
 class InkeyImeService :
@@ -106,6 +111,10 @@ class InkeyImeService :
     /** What French spacing just typed (space + punctuation), so one backspace can undo the space. */
     private var autoSpaced: String? = null
     private val nano by lazy { NanoCleanup(this) }
+    private val suggestions by lazy { Suggestions(this, state, lifecycleScope) }
+
+    /** The word just picked from the strip and the space added after it: punctuation takes that space back. */
+    private var picked: String? = null
     private var lastSpaceAt = 0L
     private var dismissedClipAt = 0L
 
@@ -142,6 +151,7 @@ class InkeyImeService :
         dictation?.release()
         if (state.prefs.voiceEngine == VoiceEngine.PARAKEET) parakeet.release()
         nano.close()
+        suggestions.close()
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         viewModelStore.clear()
         super.onDestroy()
@@ -196,6 +206,10 @@ class InkeyImeService :
         state.relay = null
         updateAutoShift()
         refreshClip(fromListener = false)
+        picked = null
+        if (!restarting) state.typedSinceClip = false
+        suggestions.onStart(info)
+        updateSuggestions()
         window.window?.decorView?.post { updateNavInset(null) }
         if (state.prefs.voiceEngine == VoiceEngine.PARAKEET) parakeet.warmUp()
     }
@@ -206,6 +220,7 @@ class InkeyImeService :
         state.dictation = DictationStatus.Idle
         state.inline = emptyList()
         state.relay = null
+        suggestions.onFinish()
     }
 
     override fun onUpdateSelection(
@@ -218,6 +233,75 @@ class InkeyImeService :
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         updateAutoShift()
+        updateSuggestions()
+    }
+
+    // ---------------------------------------------------------------- suggestions
+
+    private fun updateSuggestions() {
+        // Dictated words land in the field several times over before they settle.
+        if (dictation != null) return
+        val ic = currentInputConnection ?: return
+        suggestions.onText(textBefore(), ic.getTextAfterCursor(16, 0)?.toString().orEmpty())
+    }
+
+    private fun textBefore() = currentInputConnection?.getTextBeforeCursor(SUGGESTION_CONTEXT, 0)?.toString().orEmpty()
+
+    /** Types a word from the strip in place of the letters already typed, and a space. */
+    private fun pickSuggestion(word: String) {
+        val ic = currentInputConnection ?: return
+        val before = textBefore()
+        val partial = Tokens.context(before).partial
+        val text = matchCase(word, partial, state.shift)
+        val space = if (ic.getTextAfterCursor(1, 0)?.firstOrNull()?.isWhitespace() == true) "" else " "
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(partial.length, 0)
+        ic.commitText(text + space, 1)
+        ic.endBatchEdit()
+        state.shift = state.shift.afterTyping()
+        picked = if (space.isEmpty()) null else "$text "
+        autoSpaced = null
+        lastSpaceAt = 0
+        // The strip's own word, not its capitals: a sentence start isn't a name.
+        suggestions.learn(before.dropLast(partial.length) + word)
+    }
+
+    /** Types a sentence ending or the result of a sum from the strip. */
+    private fun pickPhrase(text: String) {
+        picked = null
+        commitText(text)
+        state.shift = state.shift.afterTyping()
+    }
+
+    /** Types a saved text in place of its shortcut, or of its beginning. */
+    private fun pickCompletion(completion: ShortcutCompletions.Completion) {
+        val ic = currentInputConnection ?: return
+        picked = null
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(completion.typed, 0)
+        ic.commitText(completion.text, 1)
+        ic.endBatchEdit()
+    }
+
+    /** Types an emoji after the word it goes with. */
+    private fun pickEmoji(emoji: String) {
+        picked = null
+        val last = textBefore().lastOrNull()
+        commitText(if (last == null || last.isWhitespace()) emoji else " $emoji")
+        rememberEmoji(emoji)
+    }
+
+    val pickHandler = object : SuggestionHandler {
+        override fun onWord(word: String) = pickSuggestion(word)
+        override fun onForget(word: String) = suggestions.forget(word)
+        override fun onPhrase(text: String) = pickPhrase(text)
+        override fun onCompletion(completion: ShortcutCompletions.Completion) = pickCompletion(completion)
+        override fun onEmoji(emoji: String) = pickEmoji(emoji)
+    }
+
+    fun undoForget(word: String) {
+        suggestions.undoForget(word)
+        updateSuggestions()
     }
 
     // ---------------------------------------------------------------- typing
@@ -233,6 +317,14 @@ class InkeyImeService :
         }
         if (state.relay != null && relayKey(action)) return
         if (action != KeyAction.Backspace) autoSpaced = null
+        if (action is KeyAction.Text || action == KeyAction.Space) state.typedSinceClip = true
+        val afterPick = picked
+        picked = null
+        if (afterPick != null && takesSpaceBack(action) && textBefore().endsWith(afterPick)) {
+            // The space is already there: the space bar has nothing to add, and "," goes against the word.
+            if (action == KeyAction.Space) return
+            currentInputConnection?.deleteSurroundingText(1, 0)
+        }
         val ic = currentInputConnection
         when (action) {
             is KeyAction.Text -> typeText(action.text)
@@ -270,6 +362,14 @@ class InkeyImeService :
         }
     }
 
+    private fun takesSpaceBack(action: KeyAction) = when (action) {
+        KeyAction.Space -> true
+        is KeyAction.Text -> action.text in setOf(".", ",", ")", "…") ||
+            // French puts a space before these; with French spacing on, typeText adds the right one.
+            state.prefs.frenchSpacing && action.text in setOf("?", "!", ":", ";")
+        else -> false
+    }
+
     fun commitText(text: String) {
         currentInputConnection?.commitText(text, 1)
     }
@@ -284,6 +384,7 @@ class InkeyImeService :
     private fun typeText(raw: String) {
         val ic = currentInputConnection ?: return
         val text = state.shift.apply(raw)
+        if (text.length == 1 && !text[0].isLetterOrDigit() && text[0] !in "'’-_@/") suggestions.learn(textBefore())
         state.shift = state.shift.afterTyping()
         if (state.page == PageKind.EMOJI || state.panel == Panel.EMOJI_ALL) rememberEmoji(raw)
         val edit = if (state.prefs.frenchSpacing) FrenchSpacing.edit(ic.getTextBeforeCursor(64, 0)?.toString().orEmpty(), text) else null
@@ -349,7 +450,8 @@ class InkeyImeService :
                 return
             }
         }
-        val before = ic.getTextBeforeCursor(2, 0) ?: ""
+        val before = textBefore()
+        suggestions.learn(before)
         if (state.prefs.doubleSpacePeriod && now - lastSpaceAt < 450 && TextOps.shouldDoubleSpacePeriod(before)) {
             ic.beginBatchEdit()
             ic.deleteSurroundingText(1, 0)
@@ -364,6 +466,7 @@ class InkeyImeService :
 
     private fun pressEnter() {
         val ic = currentInputConnection ?: return
+        suggestions.learn(textBefore())
         if (state.enterAction == EditorInfo.IME_ACTION_NONE) {
             sendKeyChar('\n')
         } else {
@@ -432,6 +535,7 @@ class InkeyImeService :
             history.add(text)
             state.clipHistory = history.items
         }
+        state.typedSinceClip = false
         state.clip = ClipChip(
             text = text,
             sensitive = sensitive,
@@ -698,6 +802,7 @@ class InkeyImeService :
         }
         dictation = null
         state.dictation = DictationStatus.Idle
+        updateSuggestions()
         runAfterDictation()
         if (text.isNotBlank() && state.prefs.nanoCleanup) cleanUp(text)
     }
@@ -783,6 +888,7 @@ class InkeyImeService :
 
     companion object {
         const val RECENT_EMOJI = 8
+        private const val SUGGESTION_CONTEXT = 300
         const val CHIP_HEIGHT_DP = 34
         const val CLIP_CHIP_MS = 60_000L
         val BITWARDEN_PACKAGES = listOf("com.x8bit.bitwarden", "com.x8bit.bitwarden.beta")

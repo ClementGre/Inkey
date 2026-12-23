@@ -8,6 +8,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,7 +27,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.AlternateEmail
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Calculate
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ShortText
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Keyboard
@@ -58,13 +62,15 @@ import io.github.clementgre.inkey.ime.DictationStatus
 import io.github.clementgre.inkey.ime.KeyboardState
 import io.github.clementgre.inkey.ime.InkeyImeService
 import io.github.clementgre.inkey.ime.Panel
+import io.github.clementgre.inkey.core.ShortcutCompletions
+import io.github.clementgre.inkey.core.matchCase
 import io.github.clementgre.inkey.core.PageKind
 import androidx.compose.material.icons.automirrored.outlined.Undo
 import io.github.clementgre.inkey.settings.KeyboardPrefs
 import io.github.clementgre.inkey.settings.VoiceEngine
 import kotlinx.coroutines.delay
 
-private val STRIP_HEIGHT = 44.dp
+internal val STRIP_HEIGHT = 44.dp
 
 /** The bar above the keys: paste, Bitwarden, dictation status, notices. */
 @Composable
@@ -94,7 +100,7 @@ fun Strip(state: KeyboardState, service: InkeyImeService) {
                 Chip(icon = null, text = d.message, modifier = Modifier.weight(1f)) { service.cancelDictation() }
             }
             DictationStatus.Idle -> {
-                Row(
+                if (hasChips(state)) Row(
                     Modifier.weight(1f).horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -107,6 +113,13 @@ fun Strip(state: KeyboardState, service: InkeyImeService) {
                         }
                         Chip(Icons.AutoMirrored.Outlined.Undo, "Original") { service.restoreOriginal() }
                     }
+                    state.forgotten?.let { word ->
+                        LaunchedEffect(word) {
+                            delay(4000)
+                            if (state.forgotten == word) state.forgotten = null
+                        }
+                        Chip(Icons.AutoMirrored.Outlined.Undo, "“$word” won't be suggested again") { service.undoForget(word) }
+                    }
                     val emojis = state.skinTones ?: if (state.page == PageKind.EMOJI) state.recentEmoji else emptyList()
                     emojis.forEach { e ->
                         Box(
@@ -114,7 +127,7 @@ fun Strip(state: KeyboardState, service: InkeyImeService) {
                             contentAlignment = Alignment.Center,
                         ) { Text(e, fontSize = 22.sp) }
                     }
-                    state.clip?.let { ClipChips(it, service) }
+                    state.clip?.takeIf { showsClip(state) }?.let { ClipChips(it, service) }
                     state.inline.forEach { chip ->
                         key(chip.view) {
                             AndroidView(
@@ -126,6 +139,8 @@ fun Strip(state: KeyboardState, service: InkeyImeService) {
                     if (state.isPasswordField && state.inline.isEmpty()) {
                         Chip(Icons.Outlined.Lock, "Open Bitwarden") { service.openBitwarden() }
                     }
+                } else {
+                    Words(state, service.pickHandler)
                 }
                 // Always one tap away: clipboard history, Relay aliases, Bitwarden.
                 if (state.panel != Panel.KEYS) {
@@ -141,6 +156,70 @@ fun Strip(state: KeyboardState, service: InkeyImeService) {
                 StripIcon(Icons.Outlined.Shield, "Bitwarden") { service.openBitwarden() }
             }
         }
+    }
+}
+
+private fun hasSuggestions(state: KeyboardState) = state.suggestions.isNotEmpty() || state.emojiSuggestions.isNotEmpty() ||
+    state.completion != null || state.mathAnswer != null || state.ending != null
+
+/** The clipboard waits for typing to start, then leaves its place to the suggestions. */
+private fun showsClip(state: KeyboardState) = state.clip != null && !(state.typedSinceClip && hasSuggestions(state))
+
+/** Whether something more pressing than suggestions fills the strip. */
+private fun hasChips(state: KeyboardState) = state.notice != null || state.cleanup != null || state.forgotten != null || state.skinTones != null ||
+    (state.page == PageKind.EMOJI && state.recentEmoji.isNotEmpty()) || showsClip(state) || state.inline.isNotEmpty() || state.isPasswordField
+
+/** What the suggestions do when touched. */
+interface SuggestionHandler {
+    fun onWord(word: String)
+    fun onForget(word: String)
+    fun onPhrase(text: String)
+    fun onCompletion(completion: ShortcutCompletions.Completion)
+    fun onEmoji(emoji: String)
+}
+
+/**
+ * Three words side by side, with emoji after them. A saved text, a sum or a sentence ending is
+ * likelier to be wanted, so it goes first and the words slide to its right.
+ */
+@Composable
+internal fun RowScope.Words(state: KeyboardState, handler: SuggestionHandler) {
+    val shown = state.suggestions.map { it to matchCase(it, state.typed, state.shift) }
+    if (state.completion != null || state.mathAnswer != null || state.ending != null) {
+        Row(
+            Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            state.completion?.let { c -> Chip(Icons.Outlined.ShortText, c.text.replace(Regex("\\s+"), " "), Modifier.widthIn(max = 230.dp)) { handler.onCompletion(c) } }
+            state.mathAnswer?.let { a -> Chip(Icons.Outlined.Calculate, a) { handler.onPhrase(a) } }
+            state.ending?.let { e -> Chip(Icons.Outlined.AutoAwesome, e.trim(), Modifier.widthIn(max = 230.dp)) { handler.onPhrase(e) } }
+            state.emojiSuggestions.forEach { EmojiSuggestion(it, handler) }
+            shown.forEach { (word, text) -> Chip(null, text) { handler.onWord(word) } }
+        }
+        return
+    }
+    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+        shown.forEachIndexed { i, (word, text) ->
+            if (i > 0) Box(Modifier.size(width = 1.dp, height = 18.dp).background(InkeyColors.Chip))
+            Box(
+                Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(12.dp))
+                    .combinedClickable(onLongClickLabel = "Never suggest", onLongClick = { handler.onForget(word) }) { handler.onWord(word) }
+                    .padding(horizontal = 4.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(text, color = InkeyColors.Text, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        // Next to three words there's room for one emoji.
+        state.emojiSuggestions.take(if (shown.size < 3) 2 else 1).forEach { EmojiSuggestion(it, handler) }
+    }
+}
+
+@Composable
+private fun EmojiSuggestion(emoji: String, handler: SuggestionHandler) {
+    Box(Modifier.size(38.dp).clip(CircleShape).clickable { handler.onEmoji(emoji) }, contentAlignment = Alignment.Center) {
+        Text(emoji, fontSize = 21.sp)
     }
 }
 
@@ -237,7 +316,7 @@ private fun Chip(icon: ImageVector?, text: String, modifier: Modifier = Modifier
 }
 
 @Composable
-private fun StripIcon(
+internal fun StripIcon(
     icon: ImageVector,
     description: String,
     tint: Color = InkeyColors.Hint,

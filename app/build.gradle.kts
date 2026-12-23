@@ -107,5 +107,7 @@ dependencies {
     implementation(files(sherpaAar))
     implementation("org.apache.commons:commons-compress:1.28.0")
     implementation("com.google.mlkit:genai-proofreading:1.0.0-beta1")
+    // Reply suggestions and sentence endings (Gemini Nano)
+    implementation("com.google.mlkit:genai-prompt:1.0.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-guava:1.10.2")
 }

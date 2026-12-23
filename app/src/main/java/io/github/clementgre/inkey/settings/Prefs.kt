@@ -17,7 +17,8 @@ enum class VoiceEngine(val id: String, val label: String) {
     }
 }
 
-data class Shortcut(val trigger: String, val expansion: String)
+/** A saved text. With [replace], typing the trigger then space becomes the text; the strip offers it either way. */
+data class Shortcut(val trigger: String, val expansion: String, val replace: Boolean = true)
 
 data class KeyboardPrefs(
     val keyHeightDp: Int = DEFAULT_KEY_HEIGHT,
@@ -43,11 +44,19 @@ data class KeyboardPrefs(
     val frenchSpacing: Boolean = false,
     /** Clean up dictations with Gemini Nano (on-device proofreading). */
     val nanoCleanup: Boolean = false,
+    /** Next words in the strip, from the bundled word models. */
+    val wordSuggestions: Boolean = true,
+    /** Remember which words the person types, on the phone. */
+    val learnWords: Boolean = true,
+    /** Emoji in the strip for the word just typed. */
+    val emojiSuggestions: Boolean = true,
+    /** Sentence endings from Gemini Nano. */
+    val sentenceEndings: Boolean = false,
 ) {
     /** The manual padding, resolving the "¾ of a row" default. */
     val manualBottomPaddingDp: Int get() = if (bottomPaddingDp < 0) keyHeightDp * 3 / 4 else bottomPaddingDp
 
-    val shortcutMap: Map<String, String> get() = shortcuts.filter { it.trigger.isNotBlank() }.associate { it.trigger to it.expansion }
+    val shortcutMap: Map<String, String> get() = shortcuts.filter { it.replace && it.trigger.isNotBlank() }.associate { it.trigger to it.expansion }
 
     companion object {
         const val DEFAULT_KEY_HEIGHT = 56
@@ -85,6 +94,10 @@ object Prefs {
             minSwipeDp = p.getInt("minSwipeDp", d.minSwipeDp),
             frenchSpacing = p.getBoolean("frenchSpacing", d.frenchSpacing),
             nanoCleanup = p.getBoolean("nanoCleanup", d.nanoCleanup),
+            wordSuggestions = p.getBoolean("wordSuggestions", d.wordSuggestions),
+            learnWords = p.getBoolean("learnWords", d.learnWords),
+            emojiSuggestions = p.getBoolean("emojiSuggestions", d.emojiSuggestions),
+            sentenceEndings = p.getBoolean("sentenceEndings", d.sentenceEndings),
         )
     }
 
@@ -99,13 +112,17 @@ object Prefs {
             putString("layoutId", prefs.layoutId)
             putBoolean("bottomPaddingAuto", prefs.bottomPaddingAuto)
             putInt("bottomPaddingDp", prefs.bottomPaddingDp)
-            putString("shortcuts", JSONArray(prefs.shortcuts.map { JSONObject().put("t", it.trigger).put("e", it.expansion) }).toString())
+            putString("shortcuts", JSONArray(prefs.shortcuts.map { JSONObject().put("t", it.trigger).put("e", it.expansion).put("r", it.replace) }).toString())
             putString("voiceEngine", prefs.voiceEngine.id)
             putBoolean("firefoxBridge", prefs.firefoxBridge)
             putInt("longPressMs", prefs.longPressMs)
             putInt("minSwipeDp", prefs.minSwipeDp)
             putBoolean("frenchSpacing", prefs.frenchSpacing)
             putBoolean("nanoCleanup", prefs.nanoCleanup)
+            putBoolean("wordSuggestions", prefs.wordSuggestions)
+            putBoolean("learnWords", prefs.learnWords)
+            putBoolean("emojiSuggestions", prefs.emojiSuggestions)
+            putBoolean("sentenceEndings", prefs.sentenceEndings)
         }
     }
 
@@ -113,7 +130,7 @@ object Prefs {
         if (json == null) return emptyList()
         return runCatching {
             val arr = JSONArray(json)
-            (0 until arr.length()).map { arr.getJSONObject(it).let { o -> Shortcut(o.getString("t"), o.getString("e")) } }
+            (0 until arr.length()).map { arr.getJSONObject(it).let { o -> Shortcut(o.getString("t"), o.getString("e"), o.optBoolean("r", true)) } }
         }.getOrDefault(emptyList())
     }
 }
