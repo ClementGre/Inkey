@@ -17,8 +17,9 @@ without tiny keys.
   `ô` ↑ `ö` → `œ` ↓ on o, `î` ↑ `ï` ↓ on i, `ç` ↓ on c. Hyphen ← and apostrophe → on e.
 - Digits: long-press the top two rows (u 1 … c 5, n 6 … t 0). The delay is a setting (200 ms by default).
 - Space bar: slide to move the cursor, swipe ↑ for a no-break space, ↓ for a narrow no-break space.
-- 123 key: tap for numbers, ↑ copy, ↓ paste, ← emoji, → clipboard history, long-press for settings.
-- Numbers page: on every digit ↑ superscript, ↓ subscript, ← and → fractions. αβ opens the Greek page.
+- 123 key: tap for numbers, ← emoji page, → Greek and maths page (same swipe again to come back), long-press for settings.
+- Enter key: ↑ copy, ↓ paste, ← clipboard history.
+- Numbers page: on every digit ↑ superscript, ↓ subscript, ← and → fractions. Swipe → on the abc key for the Greek page.
 - Greek and maths page (also long-press shift): Greek letters where their Latin twin is.
 - Emoji page: 18 families, each emoji's variants on its swipes; long-press a hand for skin tones.
 
@@ -43,7 +44,7 @@ Thumb-Key's *Français FrappeFluide (fr+en)* layout is also included and can be 
     You choose how long it stays in memory, and the AI page counts how much it ran.
   - Gemini Nano, on phones that have it. Android refuses it while another app is on screen.
 - Emoji for the word just typed, results of sums like `24*3=`, and your saved texts, in the same strip.
-- Clipboard history (swipe → on the 123 key): the last 30 copies, with pins. Clips that apps mark as sensitive are skipped.
+- Clipboard history (swipe ← on enter): the last 30 copies, with pins. Clips that apps mark as sensitive are skipped.
 - Firefox Relay: paste your API key in settings (stored encrypted with the Android Keystore).
   The Relay bar finds the alias made for the current app, searches the others, or creates a new one.
 - Firefox extension (in `extension/`): tells the Relay bar which site Firefox shows.

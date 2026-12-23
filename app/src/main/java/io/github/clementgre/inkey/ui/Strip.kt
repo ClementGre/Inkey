@@ -32,7 +32,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ShortText
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Email
-import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Phone
@@ -152,7 +152,7 @@ fun Strip(state: KeyboardState, service: InkeyImeService) {
                 }
                 // Always one tap away: Relay aliases, Bitwarden. Clipboard history is a swipe on the 123 key.
                 if (state.panel != Panel.KEYS) {
-                    StripIcon(Icons.Outlined.Keyboard, "Keyboard", active = true) { state.panel = Panel.KEYS }
+                    StripIcon(Icons.AutoMirrored.Outlined.ArrowBack, "Back to the keys") { state.panel = Panel.KEYS }
                 }
                 if (state.page == PageKind.EMOJI || state.panel == Panel.EMOJI_ALL) {
                     StripIcon(Icons.Outlined.Settings, "Settings") { service.openSettings() }
