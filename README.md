@@ -55,7 +55,9 @@ Thumb-Key's *Français FrappeFluide (fr+en)* layout is also included and can be 
   - Parakeet TDT 0.6B v3 (via sherpa-onnx): downloaded once (about 490 MB), fully offline,
     more accurate and handles French and English in one sentence; takes a moment after you stop.
 - Optional French spacing (no-break spaces before : ; ! ?) and cleanup of dictations by the same language model (beta).
-- Settings are grouped by category: layout and keys, typing, suggestions, text shortcuts, dictation, AI, passwords and aliases.
+- Settings are grouped by category: layout and keys, typing, suggestions, text shortcuts, dictation, AI, passwords and aliases, backup.
+- Backup: save your settings, text shortcuts and learned words to a file, and restore them after a reinstall or on another phone.
+  The file is readable text. API keys, the Firefox pairing code, clipboard history and downloaded models are left out.
 - Backspace repeats in two speeds. Emoji panel, haptics, auto-capitalisation, double space → period.
 - Internet is used only for Firefox Relay, the model downloads, and Claude if you add an API key.
   With a key, the text to rewrite, clean up or finish is sent to Anthropic, never from password fields or private tabs. Without one, nothing you type leaves the phone.

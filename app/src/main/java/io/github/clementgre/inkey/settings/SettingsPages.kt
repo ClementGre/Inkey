@@ -30,6 +30,7 @@ import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Swipe
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.SettingsBackupRestore
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -73,6 +74,7 @@ enum class SettingsPage(val title: String, val about: String, val icon: ImageVec
     DICTATION("Dictation", "Speech engine, language", Icons.Outlined.Mic),
     AI("AI", "Rewrite, endings, dictation cleanup", Icons.Outlined.AutoAwesome),
     PRIVACY("Passwords and aliases", "Bitwarden, Firefox Relay", Icons.Outlined.Shield),
+    BACKUP("Backup", "Save or restore settings, shortcuts, words", Icons.Outlined.SettingsBackupRestore),
 }
 
 @Composable
@@ -134,6 +136,7 @@ internal fun SettingsSubpage(page: SettingsPage, prefs: KeyboardPrefs, update: (
             SettingsPage.SHORTCUTS -> ShortcutsSection(prefs, update)
             SettingsPage.DICTATION -> DictationSection(prefs, update)
             SettingsPage.AI -> AiSections(prefs, update)
+            SettingsPage.BACKUP -> BackupSection(update)
             SettingsPage.PRIVACY -> {
                 BitwardenSection()
                 RelaySection()

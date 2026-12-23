@@ -6,6 +6,7 @@ import androidx.core.content.edit
 import io.github.clementgre.inkey.ai.ClaudeModel
 import io.github.clementgre.inkey.ai.MemoryMode
 import io.github.clementgre.inkey.core.INKEY_6X4
+import io.github.clementgre.inkey.core.layoutById
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -68,6 +69,15 @@ data class KeyboardPrefs(
 
     val shortcutMap: Map<String, String> get() = shortcuts.filter { it.replace && it.trigger.isNotBlank() }.associate { it.trigger to it.expansion }
 
+    /** The same settings with every value within what the settings page allows. */
+    fun withinLimits() = copy(
+        keyHeightDp = keyHeightDp.coerceIn(MIN_KEY_HEIGHT, MAX_KEY_HEIGHT),
+        bottomPaddingDp = bottomPaddingDp.coerceIn(-1, MAX_BOTTOM_PADDING),
+        longPressMs = longPressMs.coerceIn(LONG_PRESS_RANGE),
+        minSwipeDp = minSwipeDp.coerceIn(MIN_SWIPE_RANGE),
+        layoutId = layoutById(layoutId).id,
+    )
+
     companion object {
         const val DEFAULT_KEY_HEIGHT = 56
         const val MIN_KEY_HEIGHT = 40
@@ -86,8 +96,11 @@ object Prefs {
 
     fun of(context: Context): SharedPreferences = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
-    fun load(context: Context): KeyboardPrefs {
-        val p = of(context)
+    fun load(context: Context): KeyboardPrefs = read(of(context).all)
+
+    /** Reads saved [values], falling back to the default for any that is missing or of the wrong type. */
+    fun read(values: Map<String, *>): KeyboardPrefs {
+        val p = Values(values)
         val d = KeyboardPrefs()
         return KeyboardPrefs(
             keyHeightDp = p.getInt("keyHeightDp", d.keyHeightDp),
@@ -144,6 +157,13 @@ object Prefs {
             putBoolean("cloudEndings", prefs.cloudEndings)
             putString("memoryMode", prefs.memoryMode)
         }
+    }
+
+    /** Reads like [SharedPreferences], but a value of the wrong type counts as missing instead of crashing. */
+    private class Values(private val map: Map<String, *>) {
+        fun getInt(key: String, default: Int) = map[key] as? Int ?: default
+        fun getBoolean(key: String, default: Boolean) = map[key] as? Boolean ?: default
+        fun getString(key: String, default: String?) = map[key] as? String ?: default
     }
 
     private fun parseShortcuts(json: String?): List<Shortcut> {

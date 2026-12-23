@@ -17,6 +17,7 @@ import io.github.clementgre.inkey.core.LearnedWords.Entry
 import io.github.clementgre.inkey.ui.InkeyColors
 import org.junit.Rule
 import org.junit.Test
+import java.time.LocalDate
 
 /** Renders the settings menu and the pages that need no phone service. */
 class SettingsScreenshotTest {
@@ -42,6 +43,12 @@ class SettingsScreenshotTest {
     @Test fun dictation() = page(SettingsPage.DICTATION)
 
     @Test fun ai() = page(SettingsPage.AI)
+
+    @Test fun backup() = shot {
+        Column {
+            BackupContent({}, {}, Backup(LocalDate.of(2026, 12, 23), mapOf("shortcuts" to """[{"t":"@@","e":"me@example.com"}]"""), "\tParis\t4\n\tsalut\t2\n"), {}, {}, null)
+        }
+    }
 
     @Test fun learnedWords() = shot {
         val new = listOf(Entry("Zorblax", 14), Entry("Inkey", 3, byHand = true), Entry("tkt", 9))

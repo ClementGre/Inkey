@@ -33,19 +33,25 @@ class WordStore private constructor(private val context: Context) {
     /** Everything that was learned, for a backup made by the person. */
     suspend fun export(): String = use { learned.save().also { save(it) } }
 
-    /** Replaces everything that was learned with what [export] gave. */
-    suspend fun import(text: String) = edit { load(text) }
+    /** Replaces everything that was learned with what [export] gave. Throws if it can't be written. */
+    suspend fun import(text: String) = use {
+        load(text)
+        // Always: words just loaded don't count as changed.
+        write(learned.save())
+    }
 
     private fun WordPredictor.save() {
         if (learned.changed) save(learned.save())
     }
 
     private fun save(text: String) {
-        runCatching {
-            val tmp = File(file.path + ".tmp")
-            tmp.writeText(text)
-            check(tmp.renameTo(file))
-        }.onFailure { Log.e("InkeyWords", "Couldn't save the learned words", it) }
+        runCatching { write(text) }.onFailure { Log.e("InkeyWords", "Couldn't save the learned words", it) }
+    }
+
+    private fun write(text: String) {
+        val tmp = File(file.path + ".tmp")
+        tmp.writeText(text)
+        check(tmp.renameTo(file))
     }
 
     companion object {

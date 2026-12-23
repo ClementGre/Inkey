@@ -246,7 +246,7 @@ fun SuggestionsSection(prefs: KeyboardPrefs, update: (KeyboardPrefs) -> Unit) {
         if (prefs.wordSuggestions) {
             Toggle("Learn from what I type", prefs.learnWords) { update(prefs.copy(learnWords = it)) }
             Text(
-                "Learned words stay on this phone. Password, email and address fields and private tabs are skipped. " +
+                "Learned words stay on this phone, unless you save a backup. Password, email and address fields and private tabs are skipped. " +
                     "A word Inkey doesn't know is learned once you typed it ${LearnedWords.TRUSTED} times.",
                 color = InkeyColors.Hint,
                 fontSize = 14.sp,
