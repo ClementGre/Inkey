@@ -103,7 +103,6 @@ private val PERIOD_NUM = keyOf(
     style = KeyStyle.CONTROL,
 )
 
-internal val GREEK_KEY = Key(mapOf(Dir.CENTER to Gesture(KeyAction.Greek, KeyLabel("αβ"))), style = KeyStyle.CONTROL)
 
 private val NUMERIC6 = Page(
     listOf(
@@ -131,7 +130,7 @@ private val NUMERIC6 = Page(
             keyOf(txt(")"), t = sym("⁾"), b = sym("₎"), l = sym("]"), r = sym("}"), tr = sym(">")),
             ENTER6,
         ),
-        listOf(COMMA6, spaceBar(1f), GREEK_KEY, PERIOD_NUM, MIC6, pageKey6("abc")),
+        listOf(COMMA6, spaceBar(2f), PERIOD_NUM, MIC6, pageKey6("abc")),
     ),
 )
 
