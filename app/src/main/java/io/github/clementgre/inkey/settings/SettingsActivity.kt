@@ -232,7 +232,8 @@ private fun SettingsScreen(
 
         Section("Text shortcuts") {
             Text(
-                "Type the shortcut then space, and it becomes the full text. For example @@ → your email.",
+                "Type the shortcut, or the first letters of the text, and it shows above the keys. For example @@ → your email. " +
+                    "With Replace on, the shortcut then space also becomes the text by itself.",
                 color = InkeyColors.Hint,
                 fontSize = 14.sp,
             )
@@ -251,6 +252,13 @@ private fun SettingsScreen(
                         label = { Text("Becomes") },
                         modifier = Modifier.weight(0.65f),
                     )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("Replace", color = InkeyColors.Hint, fontSize = 11.sp)
+                        Switch(
+                            checked = sc.replace,
+                            onCheckedChange = { v -> update(prefs.copy(shortcuts = prefs.shortcuts.toMutableList().also { it[i] = sc.copy(replace = v) })) },
+                        )
+                    }
                     IconButton(onClick = { update(prefs.copy(shortcuts = prefs.shortcuts.filterIndexed { j, _ -> j != i })) }) {
                         Icon(Icons.Outlined.Delete, "Delete", tint = InkeyColors.Hint)
                     }
@@ -258,6 +266,8 @@ private fun SettingsScreen(
             }
             TextButton(onClick = { update(prefs.copy(shortcuts = prefs.shortcuts + Shortcut("", ""))) }) { Text("Add a shortcut") }
         }
+
+        SuggestionsSection(prefs, ::update)
 
         RelaySection()
 

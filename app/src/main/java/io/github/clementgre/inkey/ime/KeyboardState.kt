@@ -11,6 +11,7 @@ import io.github.clementgre.inkey.core.INKEY_6X4
 import io.github.clementgre.inkey.core.Layout
 import io.github.clementgre.inkey.core.PageKind
 import io.github.clementgre.inkey.core.ShiftState
+import io.github.clementgre.inkey.core.ShortcutCompletions
 import io.github.clementgre.inkey.relay.RelayAlias
 import io.github.clementgre.inkey.settings.KeyboardPrefs
 
@@ -77,6 +78,27 @@ class KeyboardState {
 
     /** After Gemini Nano cleaned up a dictation: tapping "Original" puts the raw text back. */
     var cleanup by mutableStateOf<Cleanup?>(null)
+
+    /** The next words, or ways to finish the one being typed, best first. */
+    var suggestions by mutableStateOf<List<String>>(emptyList())
+    /** The letters of the current word typed so far, for the suggestions' capitals. */
+    var typed by mutableStateOf("")
+
+    /** Emoji for the word just typed. */
+    var emojiSuggestions by mutableStateOf<List<String>>(emptyList())
+
+    /** A saved text whose shortcut or beginning was just typed, and the result of a sum ending with "=". */
+    var completion by mutableStateOf<ShortcutCompletions.Completion?>(null)
+    var mathAnswer by mutableStateOf<String?>(null)
+
+    /** The word just removed from suggestions, for a moment, to undo it. */
+    var forgotten by mutableStateOf<String?>(null)
+
+    /** How Gemini Nano would finish the sentence. */
+    var ending by mutableStateOf<String?>(null)
+
+    /** Once typing starts, the paste chip leaves its place to the suggestions. */
+    var typedSinceClip by mutableStateOf(false)
 }
 
 data class Cleanup(val original: String, val cleaned: String, val at: Long)

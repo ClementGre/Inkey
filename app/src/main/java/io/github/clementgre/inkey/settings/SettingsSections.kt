@@ -18,10 +18,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import android.content.ClipData
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import io.github.clementgre.inkey.suggest.PhoneModel
+import io.github.clementgre.inkey.suggest.Suggestions
 import android.content.ClipboardManager
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.clementgre.inkey.core.SentenceEndings
 import io.github.clementgre.inkey.core.Dir
 import io.github.clementgre.inkey.core.Gesture
 import io.github.clementgre.inkey.core.INKEY_6X4
@@ -248,5 +252,73 @@ fun NanoSection(enabled: Boolean, language: String, onEnabled: (Boolean) -> Unit
             }) { Text("Test") }
         }
         status?.let { Text(it, color = InkeyColors.Text, fontSize = 14.sp) }
+    }
+}
+
+@Composable
+fun SuggestionsSection(prefs: KeyboardPrefs, update: (KeyboardPrefs) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val model = remember { PhoneModel(context) }
+    var status by remember { mutableStateOf<String?>(null) }
+    var forgotten by remember { mutableStateOf(false) }
+    var last by remember { mutableStateOf(PhoneModel.lastFromKeyboard(context)) }
+    // The keyboard changes it while this screen is open.
+    LifecycleResumeEffect(Unit) {
+        last = PhoneModel.lastFromKeyboard(context)
+        onPauseOrDispose {}
+    }
+
+    Section("Suggestions") {
+        Text(
+            "The next three words above the keys, in French and English at once. They work offline. " +
+                "Long-press a word to never see it again. A sum like 24*3= gets its result.",
+            color = InkeyColors.Hint,
+            fontSize = 14.sp,
+        )
+        Toggle("Suggest words", prefs.wordSuggestions) { update(prefs.copy(wordSuggestions = it)) }
+        if (prefs.wordSuggestions) {
+            Toggle("Learn from what I type", prefs.learnWords) { update(prefs.copy(learnWords = it)) }
+            Text("Learned words stay on this phone. Private tabs and password fields are skipped.", color = InkeyColors.Hint, fontSize = 14.sp)
+            TextButton(onClick = {
+                Suggestions.eraseLearned(context)
+                forgotten = true
+            }) { Text(if (forgotten) "Erased" else "Erase learned and removed words") }
+        }
+        Toggle("Suggest emoji for the word typed", prefs.emojiSuggestions) { update(prefs.copy(emojiSuggestions = it)) }
+    }
+
+    Section("Sentence endings (beta)") {
+        Text(
+            "Gemini Nano, the model built into the phone, finishes your sentence when you pause. " +
+                "Everything stays on the phone. Android may refuse it inside a keyboard: the last attempt shows below.",
+            color = InkeyColors.Hint,
+            fontSize = 14.sp,
+        )
+        Toggle("Use Gemini Nano", prefs.sentenceEndings) { update(prefs.copy(sentenceEndings = it)) }
+        if (prefs.sentenceEndings) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = {
+                    status = "Checking…"
+                    scope.launch { status = runCatching { model.status() }.getOrElse { NanoCleanup.describe(it) } }
+                }) { Text("Check") }
+                TextButton(onClick = {
+                    status = "Downloading…"
+                    scope.launch { status = runCatching { model.download() ?: "Downloaded" }.getOrElse { NanoCleanup.describe(it) } }
+                }) { Text("Download model") }
+                TextButton(onClick = {
+                    status = "Running…"
+                    scope.launch {
+                        val started = System.currentTimeMillis()
+                        val text = "Je voulais te dire que"
+                        status = runCatching { SentenceEndings.parse(model.ask(SentenceEndings.prompt(text), 40), text) }
+                            .map { "${System.currentTimeMillis() - started} ms: $text${it ?: " (no useful answer)"}" }
+                            .getOrElse { NanoCleanup.describe(it) }
+                    }
+                }) { Text("Test") }
+            }
+            status?.let { Text(it, color = InkeyColors.Text, fontSize = 14.sp) }
+            last?.let { Text("Last use from the keyboard, $it", color = InkeyColors.Hint, fontSize = 14.sp) }
+        }
     }
 }

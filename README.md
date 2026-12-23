@@ -32,11 +32,16 @@ Thumb-Key's *Français FrappeFluide (fr+en)* layout is also included and can be 
 - Suggestion strip: paste chip for what you just copied (passwords masked, one-time codes,
   links, emails and phone numbers offered on their own) and Bitwarden suggestions through
   Android's inline autofill.
+- Next words: three suggestions for the next word, or the end of the one being typed, in French and English at once.
+  They come from small word models inside the app and learn from what you type, on the phone only.
+  Long-press a suggestion to never see it again.
+- Sentence endings (beta, off by default): when you pause, Gemini Nano, the phone's own language model, finishes the sentence.
+- Emoji for the word just typed, results of sums like `24*3=`, and your saved texts, in the same strip.
 - Clipboard history: the last 30 copies, with pins. Clips that apps mark as sensitive are skipped.
 - Firefox Relay: paste your API key in settings (stored encrypted with the Android Keystore).
   The Relay bar finds the alias made for the current app, searches the others, or creates a new one.
 - Firefox extension (in `extension/`): tells the Relay bar which site Firefox shows.
-- Text shortcuts, like `@@` → your email, expanded when you type space.
+- Text shortcuts, like `@@` → your email, offered above the keys, and expanded when you type space if you like.
 - Dictation writes live into the field and stops when you press any key. Two engines:
   - Android: the system's on-device recogniser (the same one Samsung's keyboard uses), near instant.
   - Parakeet TDT 0.6B v3 (via sherpa-onnx): downloaded once (about 490 MB), fully offline,
@@ -69,3 +74,7 @@ Android input method service and settings, in Jetpack Compose.
 
 AGPL-3.0. The FrappeFluide layout comes from [Thumb-Key](https://github.com/dessalines/thumb-key)
 (AGPL-3.0); the Inkey layout and the rest of the app are original.
+
+The word models in `app/src/main/assets/` are built by `tools/build_ngrams.py` from sentences of
+[Tatoeba](https://tatoeba.org) (CC BY 2.0), in the French-English pairs of [manythings.org/anki](https://www.manythings.org/anki/).
+`emoji.tsv` is built by `tools/build_emoji.py` from Unicode CLDR (Unicode License v3).
