@@ -88,7 +88,8 @@ internal fun spaceBar(weight: Float, label: String = "FR · EN", nonBreaking: Bo
 internal const val SIDE6 = 0.8f
 
 internal val BACKSPACE6 = BACKSPACE_KEY.copy(weight = SIDE6)
-internal val MIC6 = MIC_KEY.copy(weight = SIDE6)
+/** As wide as a letter, so the 123 key lines up with the side keys above it. */
+internal val MIC6 = MIC_KEY
 /** Enter, with the clipboard on its swipes: ↑ copy, ↓ paste, ← clipboard history. */
 internal val ENTER6 = ENTER_KEY.copy(
     weight = SIDE6,
@@ -114,20 +115,20 @@ internal val SHIFT6 = Key(
  * Tap switches letters / numbers (or back to letters from any other page). Swipes: ← emoji page,
  * → Greek and maths page (the same swipe again comes back); diagonals select all, cut, undo, redo.
  * Long-press: settings. Copy, paste and clipboard history are on the enter key.
- * In a bottom row it's [wide], next to [MIC6], to make room for the icons of its side swipes.
+ * As wide as the side keys above it; its side swipes show as small hints.
  */
-internal fun pageKey6(label: String, wide: Boolean = true) = Key(
+internal fun pageKey6(label: String) = Key(
     gestures = mapOf(
         CENTER to Gesture(KeyAction.ToggleNumeric, KeyLabel(label)),
-        LEFT to Gesture(KeyAction.Emoji, KeyLabel(icon = KeyIcon.EMOJI).takeIf { wide }),
-        RIGHT to Gesture(KeyAction.Greek, KeyLabel("αβ").takeIf { wide }),
+        LEFT to Gesture(KeyAction.Emoji, KeyLabel(icon = KeyIcon.EMOJI)),
+        RIGHT to Gesture(KeyAction.Greek, KeyLabel("αβ")),
         TOP_LEFT to Gesture(KeyAction.SelectAll, null),
         TOP_RIGHT to Gesture(KeyAction.Cut, null),
         BOTTOM_LEFT to Gesture(KeyAction.Undo, null),
         BOTTOM_RIGHT to Gesture(KeyAction.Redo, null),
     ),
     style = KeyStyle.CONTROL,
-    weight = if (wide) 1f else SIDE6,
+    weight = SIDE6,
     longPress = KeyAction.Settings,
 )
 

@@ -108,7 +108,7 @@ val EMOJI_PAGE = Page(
     listOf(
         EMOJI_FAMILIES.subList(0, 5) + BACKSPACE6,
         EMOJI_FAMILIES.subList(5, 10) + ALL_EMOJI_KEY,
-        EMOJI_FAMILIES.subList(10, 15) + pageKey6("abc", wide = false),
-        listOf(EMOJI_FAMILIES[15], EMOJI_FAMILIES[16], spaceBar(2f, label = "", nonBreaking = false), EMOJI_FAMILIES[17], ENTER6),
+        EMOJI_FAMILIES.subList(10, 15) + ENTER6,
+        listOf(EMOJI_FAMILIES[15], EMOJI_FAMILIES[16], spaceBar(2f, label = "", nonBreaking = false), EMOJI_FAMILIES[17], pageKey6("abc")),
     ),
 )
