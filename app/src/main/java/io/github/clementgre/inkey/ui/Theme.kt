@@ -3,6 +3,7 @@ package io.github.clementgre.inkey.ui
 import android.view.inputmethod.EditorInfo
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.Assignment
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.Backspace
 import androidx.compose.material.icons.automirrored.outlined.KeyboardReturn
@@ -10,7 +11,6 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardTab
 import androidx.compose.material.icons.automirrored.outlined.Redo
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.automirrored.outlined.Undo
-import androidx.compose.material.icons.outlined.ContentPasteSearch
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Check
@@ -43,6 +43,7 @@ object InkeyColors {
     val Hint = Color(0xFFA0A0A8)
     val HintMuted = Color(0xFF5E5E66)
     val Chip = Color(0xFF26262A)
+    val ChipPressed = Color(0xFF4A4A54)
     val Recording = Color(0xFFFF5A5F)
 }
 
@@ -53,7 +54,7 @@ fun KeyIcon.vector(): ImageVector = when (this) {
     KeyIcon.CAPS_LOCK -> Icons.Outlined.KeyboardCapslock
     KeyIcon.MIC -> Icons.Outlined.Mic
     KeyIcon.STOP -> Icons.Outlined.Stop
-    KeyIcon.CLIPBOARD -> Icons.Outlined.ContentPasteSearch
+    KeyIcon.CLIPBOARD -> Icons.AutoMirrored.Outlined.Assignment
     KeyIcon.ABC -> Icons.Outlined.Keyboard
     KeyIcon.EMOJI -> Icons.Outlined.EmojiEmotions
     KeyIcon.COPY -> Icons.Outlined.ContentCopy

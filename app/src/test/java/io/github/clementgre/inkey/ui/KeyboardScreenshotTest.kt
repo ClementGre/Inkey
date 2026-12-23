@@ -10,13 +10,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AlternateEmail
-import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
+import com.android.resources.Density
 import io.github.clementgre.inkey.core.PageKind
 import io.github.clementgre.inkey.core.FRAPPE_FLUIDE
 import io.github.clementgre.inkey.core.Gesture
@@ -73,7 +73,6 @@ class KeyboardScreenshotTest {
             Column(Modifier.fillMaxWidth().background(InkeyColors.Background)) {
                 Row(Modifier.fillMaxWidth().height(STRIP_HEIGHT).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (state.selected) Rewrites(state.rewriting, {}, {}) {} else Words(state, noPick)
-                    StripIcon(Icons.Outlined.ContentPaste, "Clipboard history") {}
                     StripIcon(Icons.Outlined.AlternateEmail, "Firefox Relay") {}
                     StripIcon(Icons.Outlined.Shield, "Bitwarden") {}
                 }
@@ -87,6 +86,22 @@ class KeyboardScreenshotTest {
     @Test fun suggestedEmoji() = strip {
         suggestions = listOf("à", "et", "de")
         emojiSuggestions = listOf("🎂", "🥳")
+    }
+
+    /** A 360 dp wide phone, the narrowest in use. */
+    private fun narrow(configure: KeyboardState.() -> Unit) {
+        paparazzi.unsafeUpdateConfig(DeviceConfig.PIXEL_6.copy(density = Density.XXHIGH, xdpi = 480, ydpi = 480))
+        strip(configure)
+    }
+
+    @Test fun narrowLongWords() = narrow {
+        suggestions = listOf("malheureusement", "professionnellement", "anticonstitutionnellement")
+        emojiSuggestions = listOf("🎂")
+    }
+
+    @Test fun narrowLongEnding() = narrow {
+        ending = "qu'on pourrait se retrouver demain midi devant la gare si tu es toujours disponible."
+        suggestions = listOf("que", "de", "si")
     }
 
     @Test fun rewriteSelection() = strip { selected = true }

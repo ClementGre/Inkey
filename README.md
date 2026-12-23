@@ -28,7 +28,7 @@ Thumb-Key's *Français FrappeFluide (fr+en)* layout is also included and can be 
 
 - True-black theme with rounded keys. Bottom space is auto-detected above the navigation
   buttons (falls back to ¾ of a row), or set by hand in settings.
-- Top bar, always one tap away: clipboard history, Firefox Relay, Bitwarden.
+- Top bar, always one tap away: Firefox Relay, Bitwarden.
 - Suggestion strip: paste chip for what you just copied (passwords masked, one-time codes,
   links, emails and phone numbers offered on their own) and Bitwarden suggestions through
   Android's inline autofill.
@@ -38,7 +38,7 @@ Thumb-Key's *Français FrappeFluide (fr+en)* layout is also included and can be 
 - Sentence endings (beta, off by default): when you pause, Gemini Nano, the phone's own language model, finishes the sentence.
 - Rewrite (beta): select text, then Fix, Shorten, Formal or Friendly. Gemini Nano replaces the selection, with an undo.
 - Emoji for the word just typed, results of sums like `24*3=`, and your saved texts, in the same strip.
-- Clipboard history: the last 30 copies, with pins. Clips that apps mark as sensitive are skipped.
+- Clipboard history (swipe → on the 123 key): the last 30 copies, with pins. Clips that apps mark as sensitive are skipped.
 - Firefox Relay: paste your API key in settings (stored encrypted with the Android Keystore).
   The Relay bar finds the alias made for the current app, searches the others, or creates a new one.
 - Firefox extension (in `extension/`): tells the Relay bar which site Firefox shows.

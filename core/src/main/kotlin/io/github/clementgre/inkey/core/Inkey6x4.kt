@@ -76,7 +76,7 @@ private val MAIN6 = Page(
             letter("m", t = sym("µ"), r = sym("‰"), b = sym("§")),
             ENTER6,
         ),
-        listOf(COMMA6, SPACE6, PERIOD6, MIC_KEY, pageKey6("123")),
+        listOf(COMMA6, SPACE6, PERIOD6, MIC6, pageKey6("123")),
     ),
 )
 
@@ -131,7 +131,7 @@ private val NUMERIC6 = Page(
             keyOf(txt(")"), t = sym("⁾"), b = sym("₎"), l = sym("]"), r = sym("}"), tr = sym(">")),
             ENTER6,
         ),
-        listOf(COMMA6, spaceBar(1f), GREEK_KEY, PERIOD_NUM, MIC_KEY, pageKey6("abc")),
+        listOf(COMMA6, spaceBar(1f), GREEK_KEY, PERIOD_NUM, MIC6, pageKey6("abc")),
     ),
 )
 
