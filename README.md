@@ -55,6 +55,7 @@ Thumb-Key's *Français FrappeFluide (fr+en)* layout is also included and can be 
   - Parakeet TDT 0.6B v3 (via sherpa-onnx): downloaded once (about 490 MB), fully offline,
     more accurate and handles French and English in one sentence; takes a moment after you stop.
     While you talk, a sentence settles once the next words confirm it ended, not at each pause.
+- Dictated numbers, dates and times are written in digits (15h30, 23 décembre, 20 %), unless you turn it off.
 - Optional French spacing (no-break spaces before : ; ! ?) and cleanup of dictations by the same language model (beta).
 - Settings are grouped by category: layout and keys, typing, suggestions, text shortcuts, dictation, AI, passwords and aliases, backup.
 - Backup: save your settings, text shortcuts and learned words to a file, and restore them after a reinstall or on another phone.

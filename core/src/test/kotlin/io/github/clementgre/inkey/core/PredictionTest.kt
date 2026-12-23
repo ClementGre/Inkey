@@ -140,6 +140,8 @@ class QuickSuggestionsTest {
         assertEquals("On se voit demain à midi.", DictationCleanup.parse("\"On se voit demain à midi.\"\n", "euh on se voit demain a midi"))
         assertNull(DictationCleanup.parse("Bien sûr ! Voici le texte corrigé, avec quelques explications sur les changements.", "on se voit demain"))
         assertNull(DictationCleanup.parse(" ", "on se voit demain"))
+        assertTrue("digits" in DictationCleanup.prompt("à quinze heures", digits = true))
+        assertTrue("digits" !in DictationCleanup.prompt("à quinze heures", digits = false))
     }
 
     @Test fun tellsLanguages() {

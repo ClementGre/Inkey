@@ -44,6 +44,8 @@ data class KeyboardPrefs(
     val minSwipeDp: Int = 16,
     /** French typography: no-break spaces before : ; ! ? */
     val frenchSpacing: Boolean = false,
+    /** Write the numbers, times and dates of dictations in digits. */
+    val dictationDigits: Boolean = true,
     /** Clean up dictations with a language model. */
     val nanoCleanup: Boolean = false,
     /** Next words in the strip, from the bundled word models. */
@@ -115,6 +117,7 @@ object Prefs {
             longPressMs = p.getInt("longPressMs", d.longPressMs),
             minSwipeDp = p.getInt("minSwipeDp", d.minSwipeDp),
             frenchSpacing = p.getBoolean("frenchSpacing", d.frenchSpacing),
+            dictationDigits = p.getBoolean("dictationDigits", d.dictationDigits),
             nanoCleanup = p.getBoolean("nanoCleanup", d.nanoCleanup),
             wordSuggestions = p.getBoolean("wordSuggestions", d.wordSuggestions),
             learnWords = p.getBoolean("learnWords", d.learnWords),
@@ -143,6 +146,7 @@ object Prefs {
             putInt("longPressMs", prefs.longPressMs)
             putInt("minSwipeDp", prefs.minSwipeDp)
             putBoolean("frenchSpacing", prefs.frenchSpacing)
+            putBoolean("dictationDigits", prefs.dictationDigits)
             putBoolean("nanoCleanup", prefs.nanoCleanup)
             putBoolean("wordSuggestions", prefs.wordSuggestions)
             putBoolean("learnWords", prefs.learnWords)
