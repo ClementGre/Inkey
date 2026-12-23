@@ -1,0 +1,41 @@
+package io.github.clementgre.inkey.settings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import app.cash.paparazzi.DeviceConfig
+import app.cash.paparazzi.Paparazzi
+import io.github.clementgre.inkey.ui.InkeyColors
+import org.junit.Rule
+import org.junit.Test
+
+/** Renders the settings menu and the pages that need no phone service. */
+class SettingsScreenshotTest {
+    @get:Rule
+    val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_6, showSystemUi = false)
+
+    private fun shot(content: @Composable () -> Unit) = paparazzi.snapshot {
+        MaterialTheme(colorScheme = darkColorScheme(background = InkeyColors.Background, primary = InkeyColors.Accent)) {
+            Box(Modifier.fillMaxSize().background(InkeyColors.Background)) { content() }
+        }
+    }
+
+    private fun page(page: SettingsPage) = shot { SettingsSubpage(page, KeyboardPrefs(), {}, {}) }
+
+    @Test fun menu() = shot { SettingsMenu(rememberScrollState(), {}, null) }
+
+    @Test fun keyboard() = page(SettingsPage.KEYBOARD)
+
+    @Test fun typing() = page(SettingsPage.TYPING)
+
+    @Test fun suggestions() = page(SettingsPage.SUGGESTIONS)
+
+    @Test fun dictation() = page(SettingsPage.DICTATION)
+
+    @Test fun ai() = page(SettingsPage.AI)
+}

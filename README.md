@@ -48,6 +48,7 @@ Thumb-Key's *Français FrappeFluide (fr+en)* layout is also included and can be 
   - Parakeet TDT 0.6B v3 (via sherpa-onnx): downloaded once (about 490 MB), fully offline,
     more accurate and handles French and English in one sentence; takes a moment after you stop.
 - Optional French spacing (no-break spaces before : ; ! ?) and Gemini Nano cleanup of dictations (beta).
+- Settings are grouped by category: layout and keys, typing, suggestions, text shortcuts, dictation, AI, passwords and aliases.
 - Backspace repeats in two speeds. Emoji panel, haptics, auto-capitalisation, double space → period.
 - Internet is used only for Firefox Relay and the one-time model download.
 
