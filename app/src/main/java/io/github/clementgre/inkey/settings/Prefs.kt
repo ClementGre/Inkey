@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import io.github.clementgre.inkey.ai.MemoryMode
-import io.github.clementgre.inkey.core.INKEY_6X4
+import io.github.clementgre.inkey.core.INKEY_CENTRE
 import io.github.clementgre.inkey.core.layoutById
 import org.json.JSONArray
 import org.json.JSONObject
@@ -30,7 +30,7 @@ data class KeyboardPrefs(
     val clipboardChip: Boolean = true,
     /** BCP-47 tag passed to Android's speech recogniser. */
     val dictationLanguage: String = "fr-FR",
-    val layoutId: String = INKEY_6X4.id,
+    val layoutId: String = INKEY_CENTRE.id,
     /** Detect the space taken by the navigation buttons; otherwise use [bottomPaddingDp]. */
     val bottomPaddingAuto: Boolean = true,
     /** Manual bottom padding. -1 means three quarters of a row. */
@@ -108,7 +108,8 @@ object Prefs {
             doubleSpacePeriod = p.getBoolean("doubleSpacePeriod", d.doubleSpacePeriod),
             clipboardChip = p.getBoolean("clipboardChip", d.clipboardChip),
             dictationLanguage = p.getString("dictationLanguage", d.dictationLanguage) ?: d.dictationLanguage,
-            layoutId = p.getString("layoutId", d.layoutId) ?: d.layoutId,
+            // A layout that no longer exists (Inkey 6×4, Familiar) falls back to Inkey Centre.
+            layoutId = layoutById(p.getString("layoutId", d.layoutId)).id,
             bottomPaddingAuto = p.getBoolean("bottomPaddingAuto", d.bottomPaddingAuto),
             bottomPaddingDp = p.getInt("bottomPaddingDp", d.bottomPaddingDp),
             shortcuts = parseShortcuts(p.getString("shortcuts", null)),

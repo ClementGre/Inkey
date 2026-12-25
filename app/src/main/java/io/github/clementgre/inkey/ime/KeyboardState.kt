@@ -7,7 +7,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.clementgre.inkey.core.ClipSnippets
-import io.github.clementgre.inkey.core.INKEY_6X4
+import io.github.clementgre.inkey.core.INKEY_CENTRE
 import io.github.clementgre.inkey.core.Layout
 import io.github.clementgre.inkey.core.PageKind
 import io.github.clementgre.inkey.core.Rewrite
@@ -49,7 +49,7 @@ data class RelayBar(
 
 /** Everything the keyboard UI draws. Written by the service, read by Compose. */
 class KeyboardState {
-    var layout: Layout by mutableStateOf(INKEY_6X4)
+    var layout: Layout by mutableStateOf(INKEY_CENTRE)
     var page by mutableStateOf(PageKind.MAIN)
     var shift by mutableStateOf(ShiftState.OFF)
     var panel by mutableStateOf(Panel.KEYS)

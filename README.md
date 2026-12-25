@@ -4,32 +4,27 @@ A swipe keyboard for Android, built for French and English. Common letters are a
 letters, accents and symbols are a short swipe on the same key, so the keyboard stays compact
 without tiny keys.
 
-<img src="docs/inkey-6x4.png" width="360" alt="Inkey 6×4 layout"> <img src="docs/inkey-6x4-numbers.png" width="360" alt="Inkey numbers page">
+<img src="docs/inkey-6x4.png" width="360" alt="Inkey layout"> <img src="docs/inkey-6x4-numbers.png" width="360" alt="Inkey numbers page">
 
-## Layout: Inkey 6×4
+## Layout: Inkey Centre
 
-- 15 letter keys (5 × 3) hold the 15 most frequent letters of French and English combined:
-  `e a s i t n r o u l d c m p h`.
-- Every letter and every common accent is a straight swipe; diagonals only hold rare characters.
-  Straight swipes get 60° each and diagonals 30°; a key with no diagonals reads every swipe as straight.
-- Rare letters: `q` ← u, `w` ← o, `k` → l, `g` ↓ d, `x` ← c, `v` ← n, `z` ↓ s, `j` ↓ t, `b` → p, `y` ← i, `f` ← r.
-- Accents: `é` ↑ and `è` ↓ on e (`ê` ↗, `ë` ↘), `à` ↑ `â` ← `æ` ↓ on a, `ù` ↑ `û` → `ü` ↓ on u,
-  `ô` ↑ `ö` → `œ` ↓ on o, `î` ↑ `ï` ↓ on i, `ç` ↓ on c. Hyphen ← and apostrophe → on e.
-- Digits: long-press the top two rows (u 1 … c 5, n 6 … t 0). The delay is a setting (200 ms by default).
+- 15 letter keys (5 × 3) hold the 15 most frequent letters of French and English combined, in rows
+  close to AZERTY and QWERTY: `R T U I O` / `A S E N L` / `D C H M P`.
+- The 11 rarer letters are a swipe up, or towards the middle of the keyboard when up is taken; no
+  letter needs a swipe outwards off an edge key: `w` ↑ r, `y` ↑ t, `q` ← i, `z` ↑ s, `b` ↑ n,
+  `k` ↑ l, `f` ↑ d, `v` ↑ c, `x` → c, `j` ↑ h, `g` → h.
+- Some swipes end on the letter that usually comes next: `q` ← i ends on u (qu), `'` → s ends on e
+  (c'est), `j` ↑ h ends on e (je).
+- Accents: `é` ↑ `è` ↓ `ê` → on e (`ë` ↘, the only diagonal), `à` ↑ `â` → `æ` ↓ on a, `ù` ↑ `û` → `ü` ↓ on u,
+  `ô` ↑ `ö` → `œ` ↓ on o, `î` ↑ `ï` ↓ on i, `ç` ↓ on c. Hyphen ← on e, apostrophe → on s.
+- Straight swipes get 60° each and diagonals 30°; a key with no diagonals reads every swipe as straight.
+- Digits: long-press the top two rows (r 1 … o 5, a 6 … l 0). The delay is a setting (200 ms by default).
 - Space bar: slide to move the cursor, swipe ↑ for a no-break space, ↓ for a narrow no-break space.
 - 123 key: tap for numbers, ← emoji page, → Greek and maths page (same swipe again to come back), long-press for settings.
 - Enter key: ↑ copy, ↓ paste, ← clipboard history.
 - Numbers page: on every digit ↑ superscript, ↓ subscript, ← and → fractions. Swipe → on the abc key for the Greek page.
 - Greek and maths page (also long-press shift): Greek letters where their Latin twin is.
 - Emoji page: 18 families, each emoji's variants on its swipes; long-press a hand for skin tones.
-
-Two variants to compare, picked in settings, tap the same 15 letters in rows close to AZERTY and QWERTY
-(R T U I O / A S E N L / D C H M P) and differ only in how the 11 rarer letters are swiped:
-
-- **Inkey Familiar**: side swipes towards where the letter sits on both AZERTY and QWERTY
-  (g ← h → j, x ← c → v, d → f, t → y, b ← n, k ← l); q, w and z are left swipes on a, r and s.
-- **Inkey Centre**: swipe up (w, y, z, b, k, f, v, g), or towards the middle when up is taken
-  (q → on a, x → on c, j → on h). No letter is a swipe outwards off an edge key.
 
 Thumb-Key's *Français FrappeFluide (fr+en)* layout is also included and can be picked in settings.
 

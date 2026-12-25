@@ -126,8 +126,6 @@ abstract class LayoutContract(private val layout: Layout) {
     }
 }
 
-class FamiliarTest : LayoutContract(INKEY_FAMILIAR)
-
 class CentreTest : LayoutContract(INKEY_CENTRE) {
     @Test fun noLetterSwipesOutwardsOnEdgeKeys() {
         val rows = INKEY_CENTRE.main.rows.take(3)
@@ -137,16 +135,23 @@ class CentreTest : LayoutContract(INKEY_CENTRE) {
         }
     }
 
-    @Test fun sameTapLettersAsFamiliar() =
-        assertEquals(
-            INKEY_FAMILIAR.main.rows.map { r -> r.map { it.center?.label?.text } },
-            INKEY_CENTRE.main.rows.map { r -> r.map { it.center?.label?.text } },
-        )
+    private fun swipe(center: String, dir: Dir) = INKEY_CENTRE.main.rows.flatten()
+        .first { (it.center?.action as? KeyAction.Text)?.text == center }.gestures[dir]?.action
+
+    @Test fun swipesEndOnTheNextLetter() {
+        assertEquals(KeyAction.Text("'"), swipe("s", Dir.RIGHT)) // c'est: ends on e
+        assertEquals(KeyAction.Text("q"), swipe("i", Dir.LEFT)) // qu: ends on u
+        assertEquals(KeyAction.Text("ê"), swipe("e", Dir.RIGHT))
+    }
+
+    @Test fun isTheDefault() = assertEquals(INKEY_CENTRE, layoutById(null))
 }
 
-class Inkey6x4Test : LayoutContract(INKEY_6X4) {
+class FrappeFluideTest : LayoutContract(FRAPPE_FLUIDE)
+
+class InkeyLayoutTest {
     @Test fun fifteenLetterKeysInFiveColumns() {
-        val letterRows = INKEY_6X4.main.rows.take(3)
+        val letterRows = INKEY_CENTRE.main.rows.take(3)
         letterRows.forEach { row -> assertEquals(5, row.count { it.style == KeyStyle.LETTER }) }
         assertEquals(6, letterRows.first().size)
     }
@@ -155,7 +160,7 @@ class Inkey6x4Test : LayoutContract(INKEY_6X4) {
         .first { (it.center?.action as? KeyAction.Text)?.text == center }.gestures[dir]?.action
 
     @Test fun commonAccentsAreStraight() {
-        val main = INKEY_6X4.main
+        val main = INKEY_CENTRE.main
         assertEquals(KeyAction.Text("é"), on(main, "e", Dir.TOP))
         assertEquals(KeyAction.Text("è"), on(main, "e", Dir.BOTTOM))
         assertEquals(KeyAction.Text("à"), on(main, "a", Dir.TOP))
@@ -167,12 +172,12 @@ class Inkey6x4Test : LayoutContract(INKEY_6X4) {
     }
 
     @Test fun digitsOnLongPress() {
-        val digits = INKEY_6X4.main.rows.take(2).flatten().mapNotNull { (it.longPress as? KeyAction.Text)?.text }
+        val digits = INKEY_CENTRE.main.rows.take(2).flatten().mapNotNull { (it.longPress as? KeyAction.Text)?.text }
         assertEquals(listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0"), digits)
     }
 
     @Test fun numbersPageFractions() {
-        val num = INKEY_6X4.numeric
+        val num = INKEY_CENTRE.numeric
         assertEquals(KeyAction.Text("²"), on(num, "2", Dir.TOP))
         assertEquals(KeyAction.Text("₂"), on(num, "2", Dir.BOTTOM))
         assertEquals(KeyAction.Text("¾"), on(num, "4", Dir.RIGHT))
@@ -180,8 +185,8 @@ class Inkey6x4Test : LayoutContract(INKEY_6X4) {
     }
 
     @Test fun greekMirrorsLatin() {
-        assertEquals(KeyAction.Text("β"), on(INKEY_6X4.greek, "π", Dir.RIGHT))
-        assertEquals("α", INKEY_6X4.greek.rows[1][1].center?.label?.text)
+        assertEquals(KeyAction.Text("β"), on(INKEY_CENTRE.greek, "π", Dir.RIGHT))
+        assertEquals("α", INKEY_CENTRE.greek.rows[1][1].center?.label?.text)
     }
 
     @Test fun emojiFamiliesAreDistinct() {
@@ -191,7 +196,6 @@ class Inkey6x4Test : LayoutContract(INKEY_6X4) {
     }
 }
 
-class FrappeFluideTest : LayoutContract(FRAPPE_FLUIDE)
 
 class KeyFallbackTest {
     @Test fun diagonalFallsBackToHorizontal() {
@@ -248,19 +252,19 @@ class SkinToneTest {
 
 class GestureGuideTest {
     @Test fun eKeyListsSwipesAndDigit() {
-        val e = GestureGuide.of(INKEY_6X4.main).first { it.name == "e" }
+        val e = GestureGuide.of(INKEY_CENTRE.main).first { it.name == "e" }
         assertTrue(GestureGuide.Entry("↑", "é") in e.entries)
         assertTrue(GestureGuide.Entry("hold", "8") in e.entries)
     }
 
     @Test fun enterHoldsClipboard() {
-        val enter = GestureGuide.of(INKEY_6X4.main).first { it.name == "enter" }
+        val enter = GestureGuide.of(INKEY_CENTRE.main).first { it.name == "enter" }
         assertTrue(GestureGuide.Entry("↑", "copy") in enter.entries)
         assertTrue(GestureGuide.Entry("hold", "new line") in enter.entries)
     }
 
     @Test fun spaceBarSlides() {
-        val space = GestureGuide.of(INKEY_6X4.main).first { it.name == "space" }
+        val space = GestureGuide.of(INKEY_CENTRE.main).first { it.name == "space" }
         assertEquals(GestureGuide.Entry("slide ↔", "move the cursor"), space.entries.first())
     }
 }

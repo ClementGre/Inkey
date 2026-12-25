@@ -27,7 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.clementgre.inkey.core.Dir
 import io.github.clementgre.inkey.core.Gesture
-import io.github.clementgre.inkey.core.INKEY_6X4
+import io.github.clementgre.inkey.core.INKEY_CENTRE
 import io.github.clementgre.inkey.core.KeyAction
 import io.github.clementgre.inkey.core.LearnedWords
 import io.github.clementgre.inkey.core.ShiftState
@@ -189,7 +189,7 @@ fun FirefoxSection(enabled: Boolean, onEnabled: (Boolean) -> Unit) {
 /** The e key, live: try the swipe sensitivity and long-press delay on it. */
 @Composable
 fun SwipeTestKey(prefs: KeyboardPrefs) {
-    val key = remember { INKEY_6X4.main.rows[1][2] }
+    val key = remember { INKEY_CENTRE.main.rows[1][2] }
     var result by remember { mutableStateOf("Try the e key: tap, swipe, or hold") }
     val handler = remember {
         object : KeyHandler {
