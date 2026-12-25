@@ -23,6 +23,14 @@ without tiny keys.
 - Greek and maths page (also long-press shift): Greek letters where their Latin twin is.
 - Emoji page: 18 families, each emoji's variants on its swipes; long-press a hand for skin tones.
 
+Two variants to compare, picked in settings, tap the same 15 letters in rows close to AZERTY and QWERTY
+(R T U I O / A S E N L / D C H M P) and differ only in how the 11 rarer letters are swiped:
+
+- **Inkey Familiar**: side swipes towards where the letter sits on both AZERTY and QWERTY
+  (g ← h → j, x ← c → v, d → f, t → y, b ← n, k ← l); q, w and z are left swipes on a, r and s.
+- **Inkey Centre**: swipe up (w, y, z, b, k, f, v, g), or towards the middle when up is taken
+  (q → on a, x → on c, j → on h). No letter is a swipe outwards off an edge key.
+
 Thumb-Key's *Français FrappeFluide (fr+en)* layout is also included and can be picked in settings.
 
 ## Features

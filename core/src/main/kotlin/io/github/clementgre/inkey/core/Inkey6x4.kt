@@ -141,6 +141,93 @@ val INKEY_6X4 = Layout(
     numeric = NUMERIC6,
 )
 
-val LAYOUTS = listOf(INKEY_6X4, FRAPPE_FLUIDE)
+/*
+ * Two layouts to compare with the one above. Both put the same 15 letters on tap, in rows close to
+ * AZERTY and QWERTY: R T U I O / A S E N L / D C H M P. Only the swipes for the other 11 letters differ.
+ * Accents, symbols and digits stay on the same letters as in Inkey 6×4 wherever they still fit.
+ */
+
+/** Letter, accent and symbol swipes on one of the 15 tap letters; the side column and bottom row are shared. */
+private fun mainPage(top: List<Key>, middle: List<Key>, bottom: List<Key>) = Page(
+    listOf(
+        top + BACKSPACE6,
+        middle + SHIFT6,
+        bottom + ENTER6,
+        listOf(COMMA6, SPACE6, PERIOD6, MIC6, pageKey6("123")),
+    ),
+)
+
+/**
+ * "Familiar": each rarer letter is a side swipe towards where it sits next to that letter on both
+ * AZERTY and QWERTY (g ← h → j, x ← c → v...). q, w and z, which move between the two, are left swipes.
+ */
+private val FAMILIAR_MAIN = mainPage(
+    listOf(
+        letter("r", l = txt("w"), t = sym("+"), b = sym("="), r = sym("*"), digit = "1"),
+        letter("t", r = txt("y"), digit = "2"),
+        letter("u", t = txt("ù"), b = txt("ü"), r = txt("û"), digit = "3"),
+        letter("i", t = txt("î"), b = txt("ï"), digit = "4"),
+        letter("o", t = txt("ô"), b = txt("œ"), r = txt("ö"), tr = sym("°"), digit = "5"),
+    ),
+    listOf(
+        letter("a", l = txt("q"), t = txt("à"), b = txt("æ"), r = txt("â"), digit = "6"),
+        letter("s", l = txt("z"), digit = "7"),
+        letter("e", t = txt("é"), b = txt("è"), l = txt("-"), r = txt("'"), tr = txt("ê"), br = txt("ë"), digit = "8"),
+        letter("n", l = txt("b"), digit = "9"),
+        letter("l", l = txt("k"), digit = "0"),
+    ),
+    listOf(
+        letter("d", r = txt("f")),
+        letter("c", l = txt("x"), r = txt("v"), b = txt("ç")),
+        letter("h", l = txt("g"), r = txt("j"), t = sym("@"), b = sym("#")),
+        letter("m", l = sym("&"), t = sym("µ"), r = sym("‰"), b = sym("§")),
+        letter("p", r = sym("%"), t = sym("€"), b = sym("$"), l = sym("£")),
+    ),
+)
+
+/**
+ * "Centre": the same letters as Familiar, but each rarer letter is a swipe up, the easiest way to
+ * swipe, or towards the middle of the keyboard when up is taken. No letter needs a swipe outwards
+ * off an edge key. Vowels keep their accents up (à stays up on a, so q goes right, towards the middle).
+ */
+private val CENTRE_MAIN = mainPage(
+    listOf(
+        letter("r", t = txt("w"), l = sym("+"), b = sym("="), r = sym("*"), digit = "1"),
+        letter("t", t = txt("y"), digit = "2"),
+        letter("u", t = txt("ù"), b = txt("ü"), r = txt("û"), digit = "3"),
+        letter("i", t = txt("î"), b = txt("ï"), digit = "4"),
+        letter("o", t = txt("ô"), b = txt("œ"), r = txt("ö"), tr = sym("°"), digit = "5"),
+    ),
+    listOf(
+        letter("a", r = txt("q"), t = txt("à"), b = txt("æ"), l = txt("â"), digit = "6"),
+        letter("s", t = txt("z"), digit = "7"),
+        letter("e", t = txt("é"), b = txt("è"), l = txt("-"), r = txt("'"), tr = txt("ê"), br = txt("ë"), digit = "8"),
+        letter("n", t = txt("b"), digit = "9"),
+        letter("l", t = txt("k"), digit = "0"),
+    ),
+    listOf(
+        letter("d", t = txt("f")),
+        letter("c", t = txt("v"), r = txt("x"), b = txt("ç")),
+        letter("h", t = txt("g"), r = txt("j"), l = sym("@"), b = sym("#")),
+        letter("m", l = sym("&"), t = sym("µ"), r = sym("‰"), b = sym("§")),
+        letter("p", r = sym("%"), t = sym("€"), b = sym("$"), l = sym("£")),
+    ),
+)
+
+val INKEY_FAMILIAR = Layout(
+    id = "inkey-familiar-6x4",
+    name = "Inkey Familiar: side swipes (fr+en)",
+    main = FAMILIAR_MAIN,
+    numeric = NUMERIC6,
+)
+
+val INKEY_CENTRE = Layout(
+    id = "inkey-centre-6x4",
+    name = "Inkey Centre: swipes up or inwards (fr+en)",
+    main = CENTRE_MAIN,
+    numeric = NUMERIC6,
+)
+
+val LAYOUTS = listOf(INKEY_6X4, INKEY_FAMILIAR, INKEY_CENTRE, FRAPPE_FLUIDE)
 
 fun layoutById(id: String?): Layout = LAYOUTS.firstOrNull { it.id == id } ?: INKEY_6X4

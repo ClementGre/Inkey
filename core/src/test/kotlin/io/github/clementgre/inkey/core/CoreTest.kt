@@ -126,6 +126,24 @@ abstract class LayoutContract(private val layout: Layout) {
     }
 }
 
+class FamiliarTest : LayoutContract(INKEY_FAMILIAR)
+
+class CentreTest : LayoutContract(INKEY_CENTRE) {
+    @Test fun noLetterSwipesOutwardsOnEdgeKeys() {
+        val rows = INKEY_CENTRE.main.rows.take(3)
+        rows.forEach { row ->
+            assertTrue(row.first().gestures[Dir.LEFT]?.action.let { (it as? KeyAction.Text)?.text?.singleOrNull() !in 'a'..'z' })
+            assertTrue(row[4].gestures[Dir.RIGHT]?.action.let { (it as? KeyAction.Text)?.text?.singleOrNull() !in 'a'..'z' })
+        }
+    }
+
+    @Test fun sameTapLettersAsFamiliar() =
+        assertEquals(
+            INKEY_FAMILIAR.main.rows.map { r -> r.map { it.center?.label?.text } },
+            INKEY_CENTRE.main.rows.map { r -> r.map { it.center?.label?.text } },
+        )
+}
+
 class Inkey6x4Test : LayoutContract(INKEY_6X4) {
     @Test fun fifteenLetterKeysInFiveColumns() {
         val letterRows = INKEY_6X4.main.rows.take(3)
