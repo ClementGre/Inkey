@@ -74,6 +74,8 @@ Thumb-Key's *Français FrappeFluide (fr+en)* layout is also included and can be 
 
 ## Install
 
+Inkey needs Android 12 or later.
+
 Every push to `main` builds a debug APK: open the latest run under **Actions** and download
 `inkey-debug-apk`. Tags like `v0.1.0` publish a release APK under **Releases**.
 
