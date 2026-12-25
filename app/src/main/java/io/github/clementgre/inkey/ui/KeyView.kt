@@ -67,6 +67,7 @@ fun KeyView(
     accentOverride: Boolean = false,
     longPressMs: Long = 200,
     minSwipeDp: Int = 16,
+    learn: Boolean = false,
 ) {
     // null = not pressed; otherwise where the finger would end the gesture right now.
     var active by remember { mutableStateOf<Dir?>(null) }
@@ -168,7 +169,7 @@ fun KeyView(
                 }
             },
     ) {
-        KeyLabels(key, shift, enterIcon, active)
+        if (learn && key.style == KeyStyle.LETTER) LearnLabels(key, shift, active) else KeyLabels(key, shift, enterIcon, active)
     }
 }
 
@@ -238,6 +239,70 @@ private fun KeyLabels(key: Key, shift: ShiftState, enterIcon: ImageVector, activ
         }
     }
 }
+
+/** A single letter a–z (or its capital): what learn mode shows on the swipes. */
+private fun Gesture.isLetter(): Boolean =
+    (action as? KeyAction.Text)?.text?.singleOrNull()?.let { it in 'a'..'z' } == true
+
+/**
+ * Learn mode, on letter keys: the tap letter and the swiped letters, big and white, each on the side
+ * it's swiped towards. Accents, symbols and digits are hidden but still typed. While swiping, the
+ * character about to be typed (letter or not) fills the key.
+ */
+@Composable
+internal fun LearnLabels(key: Key, shift: ShiftState, active: Dir?) {
+    val swiping = active != null && active != Dir.CENTER
+    val chosen = active?.let { key.gestures[it] }?.takeIf { swiping }
+    if (chosen != null) {
+        val text = (chosen.action as? KeyAction.Text)?.text?.let(shift::apply) ?: chosen.label?.text.orEmpty()
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(text, color = InkeyColors.Accent, fontSize = 30.sp, fontWeight = FontWeight.Bold, style = tight(30.sp), maxLines = 1, softWrap = false)
+        }
+        return
+    }
+    val hasTop = key.gestures[Dir.TOP]?.isLetter() == true
+    for ((dir, gesture) in key.gestures) {
+        if (dir != Dir.CENTER && !gesture.isLetter()) continue
+        val text = shift.apply((gesture.action as? KeyAction.Text)?.text ?: continue)
+        val center = dir == Dir.CENTER
+        val size = if (center) 21.sp else 16.sp
+        val align = when (dir) {
+            Dir.CENTER -> Alignment.Center
+            Dir.TOP -> Alignment.TopCenter
+            Dir.BOTTOM -> Alignment.BottomCenter
+            Dir.LEFT -> Alignment.CenterStart
+            Dir.RIGHT -> Alignment.CenterEnd
+            Dir.TOP_LEFT -> Alignment.TopStart
+            Dir.TOP_RIGHT -> Alignment.TopEnd
+            Dir.BOTTOM_LEFT -> Alignment.BottomStart
+            Dir.BOTTOM_RIGHT -> Alignment.BottomEnd
+        }
+        // Under a top letter, the tap letter and its side letters move to the lower part of the key.
+        val low = hasTop && (dir == Dir.CENTER || dir == Dir.LEFT || dir == Dir.RIGHT)
+        val place = if (!low) align else when (dir) {
+            Dir.LEFT -> Alignment.BottomStart
+            Dir.RIGHT -> Alignment.BottomEnd
+            else -> Alignment.BottomCenter
+        }
+        Box(Modifier.fillMaxSize().padding(start = 6.dp, end = 6.dp, top = 2.dp, bottom = if (low) 4.dp else 2.dp), contentAlignment = place) {
+            Text(
+                text,
+                color = InkeyColors.Text,
+                fontSize = size,
+                fontWeight = if (center) FontWeight.Medium else FontWeight.SemiBold,
+                style = tight(size),
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+    }
+}
+
+private fun tight(size: TextUnit) = TextStyle(
+    lineHeight = size,
+    platformStyle = PlatformTextStyle(includeFontPadding = false),
+    lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
+)
 
 private fun KeyAction.isShift() = this == KeyAction.ShiftUp || this == KeyAction.ShiftCycle
 

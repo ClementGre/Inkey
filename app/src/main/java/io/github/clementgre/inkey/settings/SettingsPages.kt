@@ -175,6 +175,13 @@ private fun LayoutSection(prefs: KeyboardPrefs, update: (KeyboardPrefs) -> Unit)
                 Text(layout.name, color = InkeyColors.Text, fontSize = 15.sp)
             }
         }
+        Toggle("Learn mode", prefs.learnMode) { update(prefs.copy(learnMode = it)) }
+        Text(
+            "Letter keys show only their letters, with the swiped ones big and white, and the character " +
+                "you're about to type shows large while you swipe. Accents, symbols and digits still work.",
+            color = InkeyColors.Hint,
+            fontSize = 14.sp,
+        )
     }
 }
 

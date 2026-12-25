@@ -31,6 +31,8 @@ data class KeyboardPrefs(
     /** BCP-47 tag passed to Android's speech recogniser. */
     val dictationLanguage: String = "fr-FR",
     val layoutId: String = INKEY_CENTRE.id,
+    /** Big white letters on the swipes, nothing else on the letter keys: easier to learn, and to read with low vision. */
+    val learnMode: Boolean = false,
     /** Detect the space taken by the navigation buttons; otherwise use [bottomPaddingDp]. */
     val bottomPaddingAuto: Boolean = true,
     /** Manual bottom padding. -1 means three quarters of a row. */
@@ -110,6 +112,7 @@ object Prefs {
             dictationLanguage = p.getString("dictationLanguage", d.dictationLanguage) ?: d.dictationLanguage,
             // A layout that no longer exists (Inkey 6×4, Familiar) falls back to Inkey Centre.
             layoutId = layoutById(p.getString("layoutId", d.layoutId)).id,
+            learnMode = p.getBoolean("learnMode", d.learnMode),
             bottomPaddingAuto = p.getBoolean("bottomPaddingAuto", d.bottomPaddingAuto),
             bottomPaddingDp = p.getInt("bottomPaddingDp", d.bottomPaddingDp),
             shortcuts = parseShortcuts(p.getString("shortcuts", null)),
@@ -139,6 +142,7 @@ object Prefs {
             putBoolean("clipboardChip", prefs.clipboardChip)
             putString("dictationLanguage", prefs.dictationLanguage)
             putString("layoutId", prefs.layoutId)
+            putBoolean("learnMode", prefs.learnMode)
             putBoolean("bottomPaddingAuto", prefs.bottomPaddingAuto)
             putInt("bottomPaddingDp", prefs.bottomPaddingDp)
             putString("shortcuts", JSONArray(prefs.shortcuts.map { JSONObject().put("t", it.trigger).put("e", it.expansion).put("r", it.replace) }).toString())

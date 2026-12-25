@@ -115,6 +115,7 @@ internal fun KeyGrid(state: KeyboardState, handler: KeyHandler, rowHeight: Dp) {
                         modifier = Modifier.weight(key.weight).fillMaxHeight(),
                         longPressMs = state.prefs.longPressMs.toLong(),
                         minSwipeDp = state.prefs.minSwipeDp,
+                        learn = state.prefs.learnMode,
                     )
                 }
             }

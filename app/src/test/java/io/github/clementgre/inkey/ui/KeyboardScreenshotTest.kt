@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AlternateEmail
@@ -52,6 +53,20 @@ class KeyboardScreenshotTest {
     @Test fun inkeyMain() = shot { enterAction = EditorInfo.IME_ACTION_SEND }
 
     @Test fun inkeyShift() = shot { shift = ShiftState.ONCE }
+
+    @Test fun learnMode() = shot { prefs = prefs.copy(learnMode = true) }
+
+    @Test fun learnModeShift() = shot { prefs = prefs.copy(learnMode = true); shift = ShiftState.ONCE }
+
+    /** Learn mode while swiping up on h: the j about to be typed fills the key. */
+    @Test fun learnModeSwiping() {
+        val h = io.github.clementgre.inkey.core.INKEY_CENTRE.main.rows[2][2]
+        paparazzi.snapshot {
+            Box(Modifier.width(68.dp).height(56.dp).background(InkeyColors.LetterPressed)) {
+                LearnLabels(h, ShiftState.OFF, io.github.clementgre.inkey.core.Dir.TOP)
+            }
+        }
+    }
 
     @Test fun inkeyNumeric() = shot { page = PageKind.NUMERIC }
 

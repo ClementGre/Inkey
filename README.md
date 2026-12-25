@@ -28,6 +28,10 @@ without tiny keys.
 
 Thumb-Key's *Français FrappeFluide (fr+en)* layout is also included and can be picked in settings.
 
+**Learn mode** (in settings, under Layout): letter keys show only their letters, with the swiped ones
+big and white, and the character about to be typed fills the key while swiping. For learning the
+layout, and for low vision. Accents, symbols and digits still work, they're just not drawn.
+
 ## Features
 
 - True-black theme with rounded keys. Bottom space is auto-detected above the navigation
