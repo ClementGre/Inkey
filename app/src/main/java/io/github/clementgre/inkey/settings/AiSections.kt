@@ -14,7 +14,7 @@ fun AiSections(prefs: KeyboardPrefs, update: (KeyboardPrefs) -> Unit) {
         Toggle("Clean up dictations", prefs.nanoCleanup) { update(prefs.copy(nanoCleanup = it)) }
         Hint("Fixes punctuation, grammar and spelling after a dictation of up to 150 words. An Original chip undoes it for 5 seconds.")
         Toggle("Finish my sentences", prefs.sentenceEndings) { update(prefs.copy(sentenceEndings = it)) }
-        Hint("Offers an end for the sentence when you pause.")
+        Hint("Offers the next few words when you pause, and nothing when it would have to guess.")
     }
     AiModels(prefs, update)
 }

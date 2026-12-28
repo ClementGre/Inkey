@@ -5,7 +5,9 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.SystemClock
 import android.text.format.DateFormat
+import android.util.Log
 import androidx.core.content.edit
+import io.github.clementgre.inkey.core.SentenceEndings
 import io.github.clementgre.inkey.settings.KeyboardPrefs
 import io.github.clementgre.inkey.settings.memory
 import io.github.clementgre.inkey.voice.NanoCleanup
@@ -47,6 +49,34 @@ class Ai(private val context: Context) {
             remember(failures.joinToString("; "))
             throw e
         }
+    }
+
+    /**
+     * The next few words of [textBefore], or null when they'd be a guess. The downloaded model goes first:
+     * only that one can go on from the middle of a word and tell how sure it is. The others are asked for
+     * it in words. [completions] are what the last word could become, [whole] is whether it's a word already.
+     */
+    suspend fun goOn(
+        textBefore: String, completions: List<String>, whole: Boolean, mayLeave: Boolean, prefs: KeyboardPrefs, nano: suspend (String) -> String,
+    ): String? {
+        local.memory = prefs.memory(context)
+        // Loading the model at each pause would be a waste when another one is ready.
+        val spare = local.memory == MemoryMode.SAVE && account.isReady && mayLeave && isOnline()
+        if (local.canGoOn && !spare) {
+            val started = SystemClock.elapsedRealtime()
+            try {
+                val words = local.goOn(textBefore, completions)
+                remember("$GEMMA answered in ${SystemClock.elapsedRealtime() - started} ms")
+                return words
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("InkeyAi", "Can't go on with the text: ${e.message}")
+            }
+        }
+        val prompt = SentenceEndings.prompt(textBefore)
+        val request = Request(prompt, ENDING_TOKENS, whole = false, mayLeave = mayLeave, patienceMs = 2_500)
+        return SentenceEndings.parse(ask(request, prefs) { nano(prompt) }, textBefore, whole)
     }
 
     private fun attempts(request: Request, prefs: KeyboardPrefs, nano: suspend () -> String, only: String?) = buildList {
@@ -129,6 +159,7 @@ class Ai(private val context: Context) {
         const val GEMMA = "Gemma"
         const val NANO = "Gemini Nano"
         private const val LAST = "last"
+        private const val ENDING_TOKENS = 40
 
         private fun log(context: Context) = context.getSharedPreferences("inkey_ai", Context.MODE_PRIVATE)
 

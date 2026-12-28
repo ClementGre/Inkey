@@ -80,17 +80,66 @@ class PredictionTest {
 }
 
 class SentenceEndingsTest {
-    @Test fun readsEndings() {
-        assertEquals("demain soir.", SentenceEndings.parse("demain soir.", "On se voit "))
-        assertEquals(" demain soir.", SentenceEndings.parse("On se voit demain soir.", "On se voit"))
-        assertEquals("our à tous", SentenceEndings.parse("Bonjour à tous", "Bonj"))
-        assertEquals(", merci", SentenceEndings.parse(", merci", "Très bien"))
-        assertNull(SentenceEndings.parse("  \n", "On se voit"))
+    @Test fun readsAnswersThatRepeatTheLastWord() {
+        assertEquals("ible", SentenceEndings.parse("possible", "as soon as poss", whole = false))
+        assertEquals(" ton aide", SentenceEndings.parse("pour ton aide", "Merci beaucoup pour", whole = true))
+        assertEquals(" demain soir", SentenceEndings.parse("On se voit demain soir", "On se voit", whole = true))
+        assertEquals("demain", SentenceEndings.parse("voit demain", "On se voit ", whole = true))
+        assertEquals(" ton aide", SentenceEndings.parse("ton aide", "Merci beaucoup pour", whole = true))
+    }
+
+    @Test fun refusesOtherAnswers() {
+        for (answer in listOf("-", "", "  \n", "pour", "Merci pour tout", "pour ton aide si utile et si précieuse à tous")) {
+            assertNull(SentenceEndings.parse(answer, "Je voulais te remercier pour", whole = true), answer)
+        }
+        assertNull(SentenceEndings.parse("something", "as soon as poss", whole = false))
+    }
+
+    @Test fun keepsOnlyTheLikelyWords() {
+        assertEquals(" possible.", SentenceEndings.sure(listOf(" possible", "."), listOf(0.8f, 0.5f)))
+        assertEquals(" venir", SentenceEndings.sure(listOf(" venir", " demain", "."), listOf(0.8f, 0.2f, 0.9f)))
+        assertNull(SentenceEndings.sure(listOf(" huit", " heures"), listOf(0.2f, 1f)))
+        // A word in two pieces is as sure as both together.
+        assertNull(SentenceEndings.sure(listOf(" ret", "ard"), listOf(0.6f, 0.6f)))
+        assertNull(SentenceEndings.sure(emptyList(), emptyList()))
+    }
+
+    @Test fun stopsAtAWordThatCanEnd() {
+        assertEquals(" the store", SentenceEndings.sure(listOf(" the", " store", " to", " buy"), listOf(1f, 0.9f, 0.9f, 0.1f)))
+        assertNull(SentenceEndings.sure(listOf(" que", " tu", " viens"), listOf(0.9f, 0.9f, 0.1f)))
+        assertEquals("ng", SentenceEndings.sure(listOf("ng", " to", " the"), listOf(1f, 1f, 1f)))
+    }
+
+    @Test fun staysShort() {
+        assertEquals(" un deux trois quatre cinq", SentenceEndings.sure(" un deux trois quatre cinq six sept".split(Regex("(?= )")).filter { it.isNotEmpty() }, List(7) { 1f }))
+        assertEquals(" ok.", SentenceEndings.sure(listOf(" ok", ".", " Merci"), List(3) { 1f }))
+        assertEquals(" ok", SentenceEndings.sure(listOf(" ok", "\n", "Merci"), List(3) { 1f }))
+    }
+
+    @Test fun fitsAfterTheCursor() {
+        assertEquals("possible", SentenceEndings.fit(" possible", "as soon as "))
+        assertEquals(" possible", SentenceEndings.fit(" possible", "as soon as"))
+        assertNull(SentenceEndings.fit("s", "as soon as "))
+        assertNull(SentenceEndings.fit(" ?", "tu viens"))
     }
 
     @Test fun endsOnlyStartedSentences() {
         assertTrue(SentenceEndings.wanted("Salut. Je voulais te "))
-        assertTrue(!SentenceEndings.wanted("Je voulais te dire. Oui"))
+        for (text in listOf("Wow", "Oh wow", "Je voulais te dire. Oui", "")) assertTrue(!SentenceEndings.wanted(text), text)
+    }
+
+    @Test fun anOfferShrinksAsItIsTyped() {
+        val offer = OfferedEnding("I'll send it as soon as", " possible.")
+        assertEquals(" possible.", offer.rest("I'll send it as soon as"))
+        assertEquals("possible.", offer.rest("I'll send it as soon as "))
+        assertEquals("ible.", offer.rest("I'll send it as soon as poss"))
+        assertEquals("ible.", offer.rest("I'll send it as soon as Poss"))
+        // Of a long text, the keyboard only sees the end.
+        val long = "The report is nearly finished, so I will send it to you as soon as"
+        assertEquals("ible.", OfferedEnding(long, " possible.").rest(long.drop(10) + " poss"))
+        for (now in listOf("I'll send it as soon as pot", "I'll send it as soon a", "I'll send it as soon as possible", "I'll send it as soon as possible.")) {
+            assertNull(offer.rest(now), now)
+        }
     }
 }
 
@@ -167,7 +216,7 @@ class QuickSuggestionsTest {
             assertTrue("same language" in how.prompt("Slack 14h Zoom"))
         }
         assertNull(DictationCleanup.parse("I'll see you at the station.", "on se voit demain à la gare"))
-        assertNull(SentenceEndings.parse("you are going to be there with me", "Je voulais te dire que tu es"))
+        assertNull(SentenceEndings.parse("you are going to be there with me", "Je voulais te dire que tu es", whole = true))
     }
 
     @Test fun countsUsage() {

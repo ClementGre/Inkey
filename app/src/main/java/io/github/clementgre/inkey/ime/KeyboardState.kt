@@ -101,7 +101,7 @@ class KeyboardState {
     /** The word just removed from suggestions, for a moment, to undo it. */
     var forgotten by mutableStateOf<String?>(null)
 
-    /** How Gemini Nano would finish the sentence. */
+    /** The next few words, from the exact character before the cursor. */
     var ending by mutableStateOf<String?>(null)
 
     /** Once typing starts, the paste chip leaves its place to the suggestions. */

@@ -15,6 +15,7 @@ import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.SamplerConfig
 import com.google.ai.edge.litertlm.ThinkingConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -170,6 +171,8 @@ class LocalModel private constructor(private val context: Context) {
     private var usedAt = 0L
     private var release: Job? = null
 
+    @Volatile private var cantGoOn = false
+
     val isInstalled get() = LocalModelFile.isInstalled(context)
 
     @Volatile var memory = MemoryMode.BALANCED
@@ -220,6 +223,36 @@ class LocalModel private constructor(private val context: Context) {
         }
     }
 
+    /** Whether [goOn] is worth a try: it needs parts of LiteRT-LM that not every graphics chip may support. */
+    val canGoOn get() = isInstalled && !cantGoOn && prefs().getInt(GO_ON_TRIES, 0) < 2
+
+    /** The next words of [textBefore], or null when they'd be a guess. See [Continuation]. */
+    suspend fun goOn(textBefore: String, completions: List<String>): String? = withContext(Dispatchers.IO) {
+        lock.withLock {
+            val engine = loaded()
+            val started = SystemClock.elapsedRealtime()
+            // As for the graphics chip: until it worked once, count the tries that took the keyboard down.
+            val tries = prefs().getInt(GO_ON_TRIES, 0)
+            if (tries >= 0) prefs().edit(commit = true) { putInt(GO_ON_TRIES, tries + 1) }
+            var works = false
+            try {
+                Continuation(engine).of(textBefore, completions).also { works = true }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                cantGoOn = true
+                throw e
+            } finally {
+                if (tries >= 0) prefs().edit { putInt(GO_ON_TRIES, if (works) -1 else tries) }
+                usedAt = SystemClock.elapsedRealtime()
+                LocalUsage.add(context, usedAt - started)
+                if (memory == MemoryMode.SAVE) unload()
+            }
+        }
+    }
+
+    private fun prefs() = context.getSharedPreferences("inkey_ai", Context.MODE_PRIVATE)
+
     /** Call with [lock] held. */
     private fun loaded(): Engine {
         usedAt = SystemClock.elapsedRealtime()
@@ -234,7 +267,7 @@ class LocalModel private constructor(private val context: Context) {
 
     /** On the graphics chip, or the processor where that fails. */
     private fun load(path: String): Engine {
-        val prefs = context.getSharedPreferences("inkey_ai", Context.MODE_PRIVATE)
+        val prefs = prefs()
         // A driver problem can take the whole keyboard down: after two tries that never ended, don't insist.
         val unfinished = prefs.getInt(GPU_TRIES, 0)
         if (unfinished < 2) {
@@ -290,6 +323,7 @@ class LocalModel private constructor(private val context: Context) {
         private const val TAG = "InkeyLocalModel"
         private const val CHECK_MS = 20_000L
         private const val GPU_TRIES = "gpu_tries"
+        private const val GO_ON_TRIES = "go_on_tries"
 
         /** Prompt and answer together. The longest rewrite takes about 600 tokens each way. */
         private const val CONTEXT_TOKENS = 2048

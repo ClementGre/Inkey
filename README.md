@@ -44,7 +44,8 @@ layout, and for low vision. Accents, symbols and digits still work, they're just
   They come from small word models inside the app and learn from what you type, on the phone only.
   Unknown words are learned after three uses, and the settings list learned words to edit, add or remove them.
   Long-press a suggestion to never see it again.
-- Sentence endings (beta, off by default): when you pause, a language model finishes the sentence.
+- Sentence endings (beta, off by default): when you pause, a language model offers the next few words,
+  from the exact letter you stopped at. It stays quiet when it would have to guess.
 - Rewrite (beta): select text, then Fix, Shorten, Formal or Friendly, in the language of the text. A single word only gets Fix. The selection is replaced, with an undo.
 - The language model behind these, in this order, each optional:
   - An online model, with your own API key (stored encrypted), when there's a connection. Any provider or server that speaks the Anthropic or OpenAI format works.
