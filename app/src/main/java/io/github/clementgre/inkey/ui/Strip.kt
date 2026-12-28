@@ -310,7 +310,7 @@ private fun RowScope.DictationBar(level: Float, status: String?, state: Keyboard
     )
     Text(
         // Live words go straight into the text field; the strip shows the state.
-        text = status ?: "Listening… ($language) · tap stop or any key",
+        text = status ?: "Listening… ($language) · ⌫ removes a word",
         color = InkeyColors.Hint,
         fontSize = 14.sp,
         maxLines = 1,

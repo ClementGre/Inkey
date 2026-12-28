@@ -56,6 +56,7 @@ import io.github.clementgre.inkey.core.KeyAction
 import io.github.clementgre.inkey.core.ShiftState
 import io.github.clementgre.inkey.ai.Ai
 import io.github.clementgre.inkey.core.DictationCleanup
+import io.github.clementgre.inkey.core.DictationEdits
 import io.github.clementgre.inkey.core.SpokenNumbers
 import io.github.clementgre.inkey.core.Rewrite
 import io.github.clementgre.inkey.core.ShortcutCompletions
@@ -112,6 +113,11 @@ class InkeyImeService :
     /** A key pressed while dictating: it runs once the dictated text is in. */
     private var afterDictation: KeyAction? = null
     private var dictationPrefix = ""
+    private var dictationEdits = DictationEdits()
+
+    /** Everything the engine heard so far, with the words removed since. */
+    private var dictationHeard = ""
+    private var wordRemovedAt = 0L
     private var dictationCapitalize = false
 
     /** What French spacing just typed (space + punctuation), so one backspace can undo the space. */
@@ -391,6 +397,11 @@ class InkeyImeService :
     fun perform(action: KeyAction) {
         // Any key while dictating ends the dictation first, then does what the key does.
         if (action != KeyAction.Mic && action != KeyAction.SwitchDictationLanguage && dictation != null) {
+            val deletes = action == KeyAction.Backspace || action == KeyAction.DeleteWordBefore
+            if (deletes && state.dictation is DictationStatus.Listening) {
+                removeDictatedWord()
+                return
+            }
             afterDictation = action
             dictation?.finish()
             return
@@ -851,8 +862,9 @@ class InkeyImeService :
     private fun startDictation() {
         val ic = currentInputConnection ?: return
         state.relay = null
-        val before = ic.getTextBeforeCursor(2, 0)?.toString().orEmpty()
-        dictationPrefix = if (before.isNotEmpty() && !before.last().isWhitespace()) " " else ""
+        dictationPrefix = prefixAtCursor()
+        dictationEdits = DictationEdits()
+        dictationHeard = ""
         dictationCapitalize = state.shift != ShiftState.OFF
         afterDictation = null
         val engine = if (state.prefs.voiceEngine == VoiceEngine.PARAKEET) parakeet else androidDictation
@@ -861,10 +873,35 @@ class InkeyImeService :
         if (state.prefs.nanoCleanup) ai.warmUp(suggestions.mayLeavePhone)
     }
 
+    private fun prefixAtCursor(): String {
+        val before = currentInputConnection?.getTextBeforeCursor(2, 0)?.toString().orEmpty()
+        return if (before.isNotEmpty() && !before.last().isWhitespace()) " " else ""
+    }
+
+    /** Backspace while talking: takes the last word out and keeps listening. */
+    private fun removeDictatedWord() {
+        val now = SystemClock.elapsedRealtime()
+        // A held key repeats far too fast for whole words.
+        if (now - wordRemovedAt < WORD_REPEAT_MS) return
+        wordRemovedAt = now
+        val ic = currentInputConnection ?: return
+        dictation?.stayAwake()
+        if (dictationEdits.removeLastWord(dictationHeard, ::digits)) {
+            ic.setComposingText(shape(dictationHeard), 1)
+            return
+        }
+        // Every dictated word is gone: go on with the text that was there before.
+        ic.beginBatchEdit()
+        ic.setComposingText("", 1)
+        ic.getTextBeforeCursor(128, 0)?.let { ic.deleteSurroundingText(TextOps.wordLengthBefore(it), 0) }
+        ic.endBatchEdit()
+        dictationPrefix = prefixAtCursor()
+    }
+
     private fun digits(text: String) = if (state.prefs.dictationDigits) SpokenNumbers.toDigits(text) else text
 
     /** The same for live and final text, so that nothing changes form when the dictation stops. */
-    private fun shape(text: String): String = placed(digits(text.trim()))
+    private fun shape(text: String): String = placed(dictationEdits.apply(text, ::digits))
 
     private fun placed(t: String): String {
         if (t.isEmpty()) return ""
@@ -874,6 +911,7 @@ class InkeyImeService :
     /** Live words go into the field as underlined "composing" text, replaced by the final text. */
     private fun showPartial(text: String) {
         if (dictation == null) return
+        dictationHeard = text
         currentInputConnection?.setComposingText(shape(text), 1)
     }
 
@@ -881,7 +919,8 @@ class InkeyImeService :
         val ic = currentInputConnection
         val text = shape(raw)
         if (text.isEmpty()) {
-            // Nothing better came: keep the live words that are in the field, if any.
+            // Nothing better came: keep the live words that are in the field, if any. When backspace
+            // removed them all, there are none.
             ic?.finishComposingText()
         } else {
             ic?.commitText(text, 1)
@@ -891,7 +930,7 @@ class InkeyImeService :
         state.dictation = DictationStatus.Idle
         updateSuggestions()
         runAfterDictation()
-        if (text.isNotBlank() && state.prefs.nanoCleanup) cleanUp(text, spoken = placed(raw.trim()).trimStart())
+        if (text.isNotBlank() && state.prefs.nanoCleanup) cleanUp(text, spoken = placed(dictationEdits.apply(raw)).trimStart())
     }
 
     /**
@@ -989,6 +1028,7 @@ class InkeyImeService :
     }
 
     companion object {
+        private const val WORD_REPEAT_MS = 150L
         const val CLEANUP_TOKENS = 512
         const val RECENT_EMOJI = 8
         private const val SUGGESTION_CONTEXT = 300

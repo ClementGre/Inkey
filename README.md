@@ -57,7 +57,8 @@ layout, and for low vision. Accents, symbols and digits still work, they're just
   The Relay bar finds the alias made for the current app, searches the others, or creates a new one.
 - Firefox extension (in `extension/`): tells the Relay bar which site Firefox shows.
 - Text shortcuts, like `@@` → your email, offered above the keys, and expanded when you type space if you like.
-- Dictation writes live into the field and stops when you press any key. Two engines:
+- Dictation writes live into the field and stops when you press any key, or after 8 seconds without a word.
+  Backspace removes the last word and lets you go on talking. Two engines:
   - Android: the system's on-device recogniser (the same one Samsung's keyboard uses), near instant.
   - Parakeet TDT 0.6B v3 (via sherpa-onnx): downloaded once (about 490 MB), fully offline,
     more accurate and handles French and English in one sentence; takes a moment after you stop.

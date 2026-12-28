@@ -16,6 +16,9 @@ interface DictationListener {
     fun onError(message: String)
 }
 
+/** Dictation ends by itself after this long without new words: long enough to think. */
+const val PAUSE_SECONDS = 8
+
 interface DictationEngine {
     val isActive: Boolean
 
@@ -23,6 +26,9 @@ interface DictationEngine {
 
     /** Stops listening; the final text still arrives. */
     fun finish()
+
+    /** The person did something, like removing a word: count the pause from now. */
+    fun stayAwake()
 
     /** Stops listening and drops what was heard. */
     fun cancel()
