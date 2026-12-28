@@ -140,6 +140,10 @@ class ParakeetEngine(private val context: Context) : DictationEngine {
         session?.recording = false
     }
 
+    override fun stayAwake() {
+        session?.stayAwake()
+    }
+
     override fun cancel() {
         session?.cancel()
     }
@@ -169,7 +173,7 @@ class ParakeetEngine(private val context: Context) : DictationEngine {
         @Volatile var recording = true
         @Volatile private var cancelled = false
         private val samples = FloatArrayBuilder()
-        private val endOfSpeech = EndOfSpeech(AUTO_STOP_SILENCE_SECONDS)
+        private val endOfSpeech = EndOfSpeech(PAUSE_SECONDS.toFloat())
 
         // Written by the preview thread, and read once it's done.
         private val transcript = LiveTranscript()
@@ -182,6 +186,8 @@ class ParakeetEngine(private val context: Context) : DictationEngine {
             cancelled = true
             recording = false
         }
+
+        fun stayAwake() = endOfSpeech.onActivity(synchronized(samples) { samples.size }.toFloat() / RATE)
 
         private fun run() {
             val preview = Thread(::previewLoop)
@@ -289,7 +295,6 @@ class ParakeetEngine(private val context: Context) : DictationEngine {
 
     private companion object {
         const val RATE = ParakeetModel.SAMPLE_RATE
-        const val AUTO_STOP_SILENCE_SECONDS = 4f
         const val MAX_SECONDS = 600f
         const val FULL_PASS_SECONDS = 120
     }

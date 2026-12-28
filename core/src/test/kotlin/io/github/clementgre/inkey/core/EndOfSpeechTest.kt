@@ -28,6 +28,14 @@ class EndOfSpeechTest {
         assertFalse(end.isOver(10f))
     }
 
+    @Test fun aKeyPressStartsThePauseAgain() {
+        val end = EndOfSpeech(silence = 8f)
+        end.onTranscribed(wordEnd = 2f, until = 12f)
+        end.onActivity(9f)
+        assertFalse(end.isOver(12f))
+        assertTrue(end.isOver(17.5f))
+    }
+
     @Test fun neverOverBeforeTheFirstWord() {
         val end = EndOfSpeech(silence = 4f)
         end.onTranscribed(wordEnd = null, until = 20f)

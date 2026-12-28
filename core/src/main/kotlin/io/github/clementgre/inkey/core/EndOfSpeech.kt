@@ -9,6 +9,7 @@ class EndOfSpeech(private val silence: Float) {
     private var lastLoud = 0f
     private var lastWord: Float? = null
     private var transcribed = 0f
+    private var lastActivity = 0f
 
     /** The volume of the sound recorded just before [time], from 0 to 1. */
     @Synchronized
@@ -23,10 +24,16 @@ class EndOfSpeech(private val silence: Float) {
         if (wordEnd != null) lastWord = wordEnd
     }
 
+    /** The person did something else than talking at [time], like removing a word. */
+    @Synchronized
+    fun onActivity(time: Float) {
+        lastActivity = time
+    }
+
     @Synchronized
     fun isOver(time: Float): Boolean {
         val word = lastWord ?: return false
-        return time - lastLoud > silence && transcribed - word > silence
+        return time - maxOf(lastLoud, lastActivity) > silence && transcribed - word > silence
     }
 
     private companion object {
