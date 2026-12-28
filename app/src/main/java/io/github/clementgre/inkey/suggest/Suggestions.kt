@@ -7,6 +7,7 @@ import android.view.inputmethod.EditorInfo
 import io.github.clementgre.inkey.ai.Ai
 import io.github.clementgre.inkey.core.EmojiWords
 import io.github.clementgre.inkey.core.Language
+import io.github.clementgre.inkey.core.OfferedEnding
 import io.github.clementgre.inkey.core.PendingWord
 import io.github.clementgre.inkey.core.QuickMath
 import io.github.clementgre.inkey.core.Rewrite
@@ -22,7 +23,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Fills the strip with suggestions at every change: the next three words from the bundled word
- * models, emoji, saved texts and sums. When typing pauses, a language model offers to finish the sentence.
+ * models, emoji, saved texts and sums. When typing pauses, a language model offers the next few words.
  */
 class Suggestions(
     private val context: Context,
@@ -43,6 +44,7 @@ class Suggestions(
     private var private = false
     private var words: Job? = null
     private var writing: Job? = null
+    private var offered: OfferedEnding? = null
 
     /** Whether the field holds ordinary text that a language model may read. */
     val mayRewrite get() = wantsWords && !private
@@ -85,13 +87,16 @@ class Suggestions(
         state.completion = null
         state.mathAnswer = null
         state.ending = null
+        offered = null
     }
 
     /** The text around the cursor changed. */
     fun onText(before: String, after: String) {
         writing?.cancel()
         words?.cancel()
-        state.ending = null
+        // Typing what it says only shortens it.
+        state.ending = offered?.rest(before)
+        if (state.ending == null) offered = null
         learnNow(pending.changed(before, after, deleting))
         // In the middle of a word there's nothing to add.
         if (!isText || after.firstOrNull()?.isLetterOrDigit() == true) {
@@ -120,18 +125,23 @@ class Suggestions(
     private fun finishSentence(before: String) {
         writing = scope.launch {
             delay(PAUSE_MS)
-            val prompt = SentenceEndings.prompt(before)
-            val request = Ai.Request(prompt, ENDING_TOKENS, whole = false, mayLeave = mayLeavePhone && state.prefs.cloudEndings, patienceMs = 2_500)
-            val answer = try {
-                ai.ask(request, state.prefs) { model.askQuietly(prompt, ENDING_TOKENS) }
+            val partial = Tokens.context(before).partial
+            val (completions, whole) = store.use { suggest(before, COMPLETIONS) to (partial.isEmpty() || knows(partial.lowercase())) }
+            val words = try {
+                ai.goOn(before, if (partial.isEmpty()) emptyList() else completions, whole, mayLeavePhone && state.prefs.cloudEndings, state.prefs) {
+                    model.askQuietly(it, ENDING_TOKENS)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 // Nobody asked for this one: the settings show what went wrong.
                 Log.w(TAG, "No sentence ending: ${e.javaClass.simpleName}")
-                return@launch
+                null
             }
-            state.ending = SentenceEndings.parse(answer, before)
+            // Without a better one, what's left of the last stays. A single word may be in the strip already.
+            if (words == null || (partial + words.trim(' ', '.')) in state.suggestions) return@launch
+            offered = OfferedEnding(before, words)
+            state.ending = words
         }
     }
 
@@ -163,7 +173,8 @@ class Suggestions(
 
     companion object {
         private const val TAG = "InkeySuggest"
-        private const val PAUSE_MS = 900L
+        private const val PAUSE_MS = 600L
+        private const val COMPLETIONS = 10
         private const val REWRITE_TOKENS = 1024
         private const val ENDING_TOKENS = 40
 

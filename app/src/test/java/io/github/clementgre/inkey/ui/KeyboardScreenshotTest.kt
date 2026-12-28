@@ -129,8 +129,8 @@ class KeyboardScreenshotTest {
     }
 
     @Test fun suggestedEnding() = strip {
-        ending = "qu'on se voit demain midi."
-        suggestions = listOf("que", "de", "si")
+        ending = "ng to be there"
+        suggestions = listOf("going", "goes", "goin")
     }
 
     @Test fun frappeFluide() = shot { layout = FRAPPE_FLUIDE }

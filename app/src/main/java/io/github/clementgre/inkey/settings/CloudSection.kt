@@ -101,7 +101,7 @@ internal fun CloudContent(
             TextButton(onClick = chooseModel) { Text(if (provider.model.isEmpty()) "Choose" else "Change") }
         }
         Toggle("Use it to finish my sentences", endings, setEndings)
-        Hint("This sends the text before the cursor each time you pause. Turn it off to keep that on the phone.")
+        Hint("Used when the phone's own model isn't downloaded, can't answer or is set to save memory. This sends the text before the cursor each time you pause.")
         TestRow(test) {
             TextButton(onClick = remove) { Text("Remove") }
         }
